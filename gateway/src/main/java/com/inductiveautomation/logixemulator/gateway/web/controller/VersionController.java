@@ -122,7 +122,7 @@ public class VersionController {
      * <p>Request body: {@code { "filename": "<version filename from handleListVersions>" } }</p>
      */
     public JSONObject handleRevertVersion(RequestContext ctx, HttpServletResponse resp) throws JSONException {
-        try { if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) return null; }
+        try { if (!GatewayAuthHelper.requireAdminRole(ctx, resp)) return null; }
         catch (Exception e) { resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR); return null; }
 
         JSONObject result = new JSONObject();

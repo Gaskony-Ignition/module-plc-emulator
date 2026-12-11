@@ -146,7 +146,7 @@ The web UI meets WCAG 2.1 AA across all five views.
 
 ## API Endpoints
 
-All routes require authentication (Gateway login) except `/health`.
+Public: `/health`, `/auth/status`, `/auth/check`. Others need a login; changing state needs `Administrator`.
 
 | Method | Endpoint | Description |
 | -------- | ---------- | ------------- |

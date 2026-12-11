@@ -123,3 +123,4 @@ ignition-module-plc-emulator/
 - File upload validates content type and size
 - Path traversal protection on all file operations
 - Rate limiting on upload and read endpoints
+- Every mutating route requires the `Administrator` role (`GatewayAuthHelper.requireAdminRole`); read routes need any signed-in user; `/health`, `/auth/status`, `/auth/check` are public

@@ -1,6 +1,7 @@
 package com.inductiveautomation.logixemulator.gateway.web;
 
 import com.inductiveautomation.ignition.gateway.dataroutes.RequestContext;
+import com.inductiveautomation.ignition.gateway.web.session.WebUiSession;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.slf4j.Logger;
@@ -77,6 +78,49 @@ public final class GatewayAuthHelper {
             resp.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             new JSONObject().put("success", false)
                 .put("error", "Authentication required")
+                .write(resp.getWriter());
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Role a signed-in user must hold to change state (upload, delete, revert, tag write,
+     * simulation). Matched case-insensitively against the roles of the Gateway web session.
+     */
+    static final String REQUIRED_ROLE = "Administrator";
+
+    /**
+     * True when the Gateway web session behind this request holds {@link #REQUIRED_ROLE}.
+     * The session lookup is the one Ignition's own data routes use; the "user" attribute and
+     * actor that {@link #isGatewayAuthenticated} accepts carry no roles. Any lookup failure
+     * counts as "no role".
+     */
+    static boolean hasRequiredRole(RequestContext req) {
+        try {
+            return WebUiSession.find(req)
+                .flatMap(s -> s.getUserContext().getWebAuthUser())
+                .map(u -> u.getRoles().stream().anyMatch(REQUIRED_ROLE::equalsIgnoreCase))
+                .orElse(false);
+        } catch (Exception e) {
+            logger.debug("Error checking roles", e);
+            return false;
+        }
+    }
+
+    /**
+     * Gate for every mutating route: 401 when not signed in, 403 when signed in without
+     * {@link #REQUIRED_ROLE}. On failure writes the JSON error and returns false.
+     */
+    public static boolean requireAdminRole(RequestContext ctx, HttpServletResponse resp)
+            throws JSONException, java.io.IOException {
+        if (!requireAuthentication(ctx, resp)) {
+            return false;
+        }
+        if (!hasRequiredRole(ctx)) {
+            resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            new JSONObject().put("success", false)
+                .put("error", "Forbidden — the " + REQUIRED_ROLE + " role is required")
                 .write(resp.getWriter());
             return false;
         }

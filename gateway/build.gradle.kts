@@ -62,19 +62,11 @@ dependencies {
     testImplementation(libs.opc.ua.gateway.api)
 }
 
-// Fidelity tests (@Tag("fidelity")) encode the TARGET driver-matching NodeId behaviour from
-// docs/plans/ADDRESSING.md (Stage C, spec in progress) and are enabled per-fix as that work
-// lands. They are excluded from the default `test` task and instead run via the `fidelityTest`
-// task, or by passing -PincludeFidelity to `test` itself. See
-// AddressSpaceBuilderFidelityTest's Javadoc for the full explanation.
-val includeFidelity = project.hasProperty("includeFidelity")
+// Fidelity tests (@Tag("fidelity")) run in the default `test` task (all 20 pass, 11/12/2026);
+// `fidelityTest` runs just that suite.
 
 tasks.test {
-    useJUnitPlatform {
-        if (!includeFidelity) {
-            excludeTags("fidelity")
-        }
-    }
+    useJUnitPlatform()
     testLogging {
         events("passed", "skipped", "failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

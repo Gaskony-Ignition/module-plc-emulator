@@ -18,6 +18,8 @@ import org.slf4j.LoggerFactory;
 
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 
 /**
@@ -68,7 +70,7 @@ public class DeviceController {
     // -------------------------------------------------------------------------
 
     public JSONObject handleFileUpload(RequestContext ctx, HttpServletResponse resp) throws JSONException {
-        try { if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) return null; }
+        try { if (!GatewayAuthHelper.requireAdminRole(ctx, resp)) return null; }
         catch (Exception e) { resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR); return null; }
 
         JSONObject result = new JSONObject();
@@ -89,13 +91,14 @@ public class DeviceController {
         }
 
         long contentLength = ctx.getRequest().getContentLengthLong();
-        long maxSize = FileValidator.getMaxFileSizeMB() * 1024 * 1024;
+        long maxMB = resolveMaxFileSizeMB(ctx);
+        long maxSize = maxMB * 1024 * 1024;
 
         if (contentLength > maxSize) {
             resp.setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
             return result.put("success", false)
                 .put("error", String.format("File too large: %d MB exceeds max %d MB",
-                    contentLength / (1024 * 1024), FileValidator.getMaxFileSizeMB()));
+                    contentLength / (1024 * 1024), maxMB));
         }
 
         try {
@@ -110,7 +113,7 @@ public class DeviceController {
                 .map(PathSecurity::sanitizeFileName)
                 .orElse("uploaded_file.txt");
 
-            FileValidator.ValidationResult validation = FileValidator.validateContent(fileContent, filename);
+            FileValidator.ValidationResult validation = FileValidator.validateContent(fileContent, filename, maxMB);
             if (!validation.isValid()) {
                 resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 return result.put("success", false).put("error", validation.getErrorMessage());
@@ -132,6 +135,30 @@ public class DeviceController {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             return result.put("success", false).put("error", "An internal error occurred during file upload");
         }
+    }
+
+    /**
+     * The target device's "Max File Size (MB)" setting (clamped 1-500), or the validator's default
+     * when no device is named or found. The name is read from the query string because
+     * {@code getParameter} would consume a form-encoded body before the size cap is applied to it.
+     */
+    private long resolveMaxFileSizeMB(RequestContext ctx) {
+        String query = ctx.getRequest().getQueryString();
+        if (query != null) {
+            for (String pair : query.split("&")) {
+                if (pair.startsWith("device=")) {
+                    try {
+                        String name = URLDecoder.decode(pair.substring("device=".length()), StandardCharsets.UTF_8);
+                        return deviceManager.findDeviceByName(name)
+                            .map(d -> (long) d.getConfiguration().parser().getValidatedMaxFileSizeMB())
+                            .orElse(FileValidator.getMaxFileSizeMB());
+                    } catch (IllegalArgumentException e) {
+                        break;
+                    }
+                }
+            }
+        }
+        return FileValidator.getMaxFileSizeMB();
     }
 
     JSONObject processDeviceUpload(HttpServletResponse resp, JSONObject result,
@@ -301,7 +328,7 @@ public class DeviceController {
     }
 
     public JSONObject handleDeleteFile(RequestContext ctx, HttpServletResponse resp) throws JSONException {
-        try { if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) return null; }
+        try { if (!GatewayAuthHelper.requireAdminRole(ctx, resp)) return null; }
         catch (Exception e) { resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR); return null; }
 
         JSONObject result = new JSONObject();

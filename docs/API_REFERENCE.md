@@ -31,7 +31,7 @@ The Logix PLC Emulator exposes several APIs for:
 
 | Category | Base Path | Authentication Required |
 |----------|-----------|-------------------------|
-| **Module API** | `/data/logixemulator/*` | Yes (Gateway session) |
+| **Module API** | `/data/logixemulator/*` | Yes (Gateway session), except `/health`, `/auth/status`, `/auth/check`; routes that change state also need the `Administrator` role |
 | **Web UI** | `/res/logixemulator/*` | No (public resources) |
 | **Platform device config** | `/data/api/v1/resources/com.inductiveautomation.opcua/device` | Yes (Gateway session + `x-csrf-token`) |
 
@@ -103,6 +103,14 @@ robust path for scripted device creation.
 {
   "success": false,
   "error": "Authentication required"
+}
+```
+
+**403 Forbidden** - Signed in, but without the `Administrator` role, on a route that changes state (upload, delete, revert, tag write, simulation toggles, bulk simulation)
+```json
+{
+  "success": false,
+  "error": "Forbidden — the Administrator role is required"
 }
 ```
 
@@ -648,7 +656,7 @@ curl -b cookies.txt http://localhost:8088/data/logixemulator/system/stats
   "cpuUsage": 4.2,
   "ramUsage": 536870912,
   "ramTotal": 2147483648,
-  "moduleVersion": "11.1.8",
+  "moduleVersion": "11.1.9",
   "deviceCount": 2
 }
 ```
@@ -782,9 +790,9 @@ field anywhere in the codebase — those were aspirational, never implemented.
 | 200 | OK | Request succeeded | - |
 | 400 | Bad Request | Invalid request (malformed/unsupported file content) | No |
 | 401 | Unauthorized | No authenticated Gateway session | Yes (after logging in) |
-| 403 | Forbidden | Authenticated, but the module's `X-Requested-With` CSRF check failed (or, for the separate platform config API, a missing `x-csrf-token`) | Yes (with the header) |
+| 403 | Forbidden | Signed in without the `Administrator` role on a mutating route, or the module's `X-Requested-With` CSRF check failed (or, for the separate platform config API, a missing `x-csrf-token`) | Yes (with the header) |
 | 404 | Not Found | Device not found | No |
-| 413 | Payload Too Large | File exceeds the 50MB limit | No |
+| 413 | Payload Too Large | File exceeds the limit (the device's Max File Size (MB) setting, 50MB when no device is named) | No |
 | 422 | Unprocessable Entity | File saved but the device failed to apply it (defect B4) | No |
 | 429 | Too Many Requests | Rate limit exceeded (see [Rate Limiting](#rate-limiting)) | Yes (after `Retry-After`) |
 | 500 | Internal Server Error | Server error (check logs) | Yes (after investigation) |

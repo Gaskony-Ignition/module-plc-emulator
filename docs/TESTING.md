@@ -1,160 +1,120 @@
-# Logix PLC Emulator - Testing Guide v11.1.8
+# Logix PLC Emulator - Testing Guide
 
-**Version**: 11.1.8
-**Last Updated**: 2026-02-21
-**Status**: Production Ready - Security Hardened & Fully Tested
+**Version**: 11.1.9
+**Last Updated**: 2026-12-11
 
----
+Automated tests are listed first (what they run, what they cover and what they do not). The sections
+from [Installation Testing](#installation-testing) on are a manual checklist to run against a real
+gateway; "checked by hand" is not coverage and nothing in them counts in the inventory.
 
 ## Table of Contents
 
-1. [Automated Test Suite](#automated-test-suite)
-2. [Installation Testing](#installation-testing)
-3. [Device Configuration Testing](#device-configuration-testing)
-4. [File Upload Testing](#file-upload-testing)
-5. [Tag Creation Testing](#tag-creation-testing)
-6. [Security Testing](#security-testing)
-7. [Gateway Config Integration Testing](#gateway-config-integration-testing)
-8. [Cross-Platform Testing](#cross-platform-testing)
-9. [Performance Testing](#performance-testing)
-10. [Regression Testing Checklist](#regression-testing-checklist)
-11. [Test Data Files](#test-data-files)
-12. [Troubleshooting Test Failures](#troubleshooting-test-failures)
+1. [Automated tests](#automated-tests)
+2. [Action inventory](#action-inventory)
+3. [Suites](#suites)
+4. [Installation Testing](#installation-testing)
+5. [Device Configuration Testing](#device-configuration-testing)
+6. [File Upload Testing](#file-upload-testing)
+7. [Tag Creation Testing](#tag-creation-testing)
+8. [Security Testing](#security-testing)
+9. [Gateway Config Integration Testing](#gateway-config-integration-testing)
+10. [Cross-Platform Testing](#cross-platform-testing)
+11. [Performance Testing](#performance-testing)
+12. [Regression Testing Checklist](#regression-testing-checklist)
+13. [Test Data Files](#test-data-files)
+14. [Troubleshooting Test Failures](#troubleshooting-test-failures)
 
 ---
 
-## Automated Test Suite
+## Automated tests
 
-**Location**: `logix-emulator-module/gateway/src/test/java/`
+All of these are unit tests: they run in one JVM or in jsdom, with the Gateway, the servlet
+request/response, the OPC UA server and `fetch` faked. None of them runs against a real gateway, a real
+browser or a real OPC UA client, so none counts as coverage in the inventory below.
 
-### Test Coverage Summary
+| Where | Command (repo root) | Last result |
+|-------|---------------------|----------------------|
+| Gateway (JUnit 5, Mockito, AssertJ) | `./gradlew test` | 641 tests, 0 failed, 2 skipped (`L5KRealFileIntegrationTest`, which skips when its real export files are absent) |
+| Fidelity subset (`@Tag("fidelity")`, runs inside `test` too) | `./gradlew :gateway:fidelityTest` | 20 tests, 0 failed |
+| Web UI (Vitest, jsdom) | `cd web-ui && npm test` | 9 files, 42 tests, 0 failed |
 
-**Total Tests**: 92 (100% passing)
+Test sources: `gateway/src/test/java/` (data in `gateway/src/test/resources/`) and `web-ui/src/**/*.test.ts(x)`.
+Reports: `gateway/build/reports/tests/test/index.html`, JaCoCo in `gateway/build/reports/jacoco/`.
 
-| Test Class | Tests | Focus Area |
-|------------|-------|------------|
-| **L5XParserTest** | 12 | L5X parsing, UDT expansion, XXE prevention |
-| **FileValidatorTest** | 10 | File validation, size limits, type detection |
-| **FileUploadRoutesSecurityTest** | 18 | Authentication, path traversal, DoS prevention |
+Security tests: `MutatingRoutesRoleTest` (role gate on the 7 mutating routes), `DeviceControllerUploadSizeTest`
+(Max File Size setting), `GatewayAuthHelperTest`, `FileUploadRoutesSecurityTest` (tests `PathSecurity` only;
+it has no authentication or role tests), `FileValidatorTest`. Details in `docs/SECURITY_TESTING.md`.
 
-### Running All Tests
+`L5XParserTest` still runs, but `L5XParser` is not registered with `ParserFactory`: L5X withdrawn in
+11.0.0, and an `.l5x` upload is rejected with guidance to re-export as L5K.
 
-```bash
-./gradlew test
-```
+## Action inventory
 
-**Expected output**:
-```
-BUILD SUCCESSFUL in 15s
-92 tests completed, 92 succeeded
-```
+One row per thing a user or a client can do. A row is covered only when an existing test does the action
+on the real surface (real gateway, real browser, real OPC UA client) and checks the real result. There is
+no such test yet, so every row is uncovered; `(unit: ...)` names the closest mocked unit test, which does
+not count.
 
-### Running Specific Test Classes
+| Action | Surface | Test | Suite |
+| ------ | ------- | ---- | ----- |
+| Upload a PLC file to a device (`POST /upload?device=`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/DeviceControllerTest.java`, `DeviceControllerUploadSizeTest.java`, `MutatingRoutesRoleTest.java`) |  |
+| List devices (`GET /devices`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/DeviceControllerTest.java`) |  |
+| Device status (`GET /device/:name/status`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/DeviceControllerTest.java`) |  |
+| Delete a device file (`DELETE /device/:name/delete`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/DeviceControllerTest.java`, `MutatingRoutesRoleTest.java`) |  |
+| List file versions (`GET /device/:name/versions`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/VersionControllerTest.java`) |  |
+| Revert to a file version (`POST /device/:name/versions/revert`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/VersionControllerTest.java`, `MutatingRoutesRoleTest.java`) |  |
+| Get tag tree (`GET /device/:name/tags`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/TagControllerTest.java`) |  |
+| Get tag children (`GET /device/:name/tags/children`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/TagControllerTest.java`) |  |
+| Get live tag values (`GET /device/:name/tags/live`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/TagControllerTest.java`) |  |
+| List simulated tags (`GET /device/:name/tags/simulated`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/SimulationControllerTest.java`) |  |
+| Write a tag value (`POST /device/:name/tag/write`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/SimulationControllerTest.java`, `MutatingRoutesRoleTest.java`) |  |
+| Toggle simulation on one tag (`POST /device/:name/tag/simulate`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/SimulationControllerTest.java`, `MutatingRoutesRoleTest.java`) |  |
+| Bulk simulation by scope (`POST /device/:name/simulation/scope`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/SimulationControllerTest.java`, `MutatingRoutesRoleTest.java`) |  |
+| Bulk simulation, all tags (`POST /device/:name/simulation/all`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/SimulationControllerTest.java`, `MutatingRoutesRoleTest.java`) |  |
+| System stats (`GET /system/stats`) | Gateway REST | uncovered |  |
+| System logs (`GET /system/logs`) | Gateway REST | uncovered |  |
+| Health check (`GET /health`, public) | Gateway REST | uncovered |  |
+| Auth status (`GET /auth/status`, public) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/GatewayAuthHelperTest.java`) |  |
+| Auth check (`GET /auth/check`, public) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/GatewayAuthHelperTest.java`) |  |
+| Create a device (Config > OPC UA > Device Connections > Logix PLC Emulator) | Gateway config | uncovered |  |
+| Edit a device: parser type, auto-reload, reload interval, Max File Size (MB) | Gateway config | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/DeviceControllerUploadSizeTest.java`) |  |
+| Edit a device: simulation settings (enable, update interval, default pattern) | Gateway config | uncovered |  |
+| Create or edit a device with L5K/JSON/CSV file content (paste or upload in the config form) | Gateway config | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/device/FilePreparationTest.java`) |  |
+| Enable, disable or delete a device | Gateway config | uncovered |  |
+| Open each of the five views from the sidebar (Dashboard, Devices, Tags, Simulation, Diagnostics) | Web page | uncovered (unit: `web-ui/src/App.test.tsx`) |  |
+| Collapse and expand the sidebar | Web page | uncovered |  |
+| Open the standalone page from the sidebar | Web page | uncovered |  |
+| Dashboard: quick actions to Devices, Tags and Diagnostics; Retry | Web page | uncovered (unit: `web-ui/src/components/DashboardView.test.tsx`) |  |
+| Devices: refresh, select a device | Web page | uncovered (unit: `web-ui/src/components/DeviceManagerView.test.tsx`) |  |
+| Devices: open the upload panel, choose a file, clear it | Web page | uncovered (unit: `web-ui/src/components/DeviceManagerView.test.tsx`) |  |
+| Devices: Upload (apply the chosen file to the device) | Web page | uncovered (unit: `web-ui/src/components/DeviceManagerView.test.tsx`) |  |
+| Devices: Delete file, confirm or cancel | Web page | uncovered (unit: `web-ui/src/components/DeviceManagerView.test.tsx`) |  |
+| Devices: Revert to a version, confirm or cancel (versions panel) | Web page | uncovered |  |
+| Tags: refresh, tree and flat view, expand a node, load more, search | Web page | uncovered (unit: `web-ui/src/components/TagBrowserView.test.tsx`) |  |
+| Tags: live values on and off | Web page | uncovered (unit: `web-ui/src/components/TagBrowserView.test.tsx`) |  |
+| Tags: Write (open the dialog, confirm or cancel) | Web page | uncovered (unit: `web-ui/src/components/TagBrowserView.test.tsx`) |  |
+| Tags: toggle simulation on one tag | Web page | uncovered (unit: `web-ui/src/components/TagBrowserView.test.tsx`) |  |
+| Tags: copy a tag path | Web page | uncovered |  |
+| Simulation: refresh, Retry, expand a device | Web page | uncovered (unit: `web-ui/src/components/SimulationView.test.tsx`) |  |
+| Simulation: Enable All and Disable All | Web page | uncovered (unit: `web-ui/src/components/SimulationView.test.tsx`) |  |
+| Simulation: enable or disable by scope (Controller:Global, Programs) | Web page | uncovered (unit: `web-ui/src/components/SimulationView.test.tsx`) |  |
+| Simulation: toggle one tag | Web page | uncovered (unit: `web-ui/src/components/SimulationView.test.tsx`) |  |
+| Diagnostics: refresh, Retry | Web page | uncovered (unit: `web-ui/src/components/DiagnosticsView.test.tsx`) |  |
+| Diagnostics: log level filter, pause the log, auto-scroll | Web page | uncovered (unit: `web-ui/src/components/DiagnosticsView.test.tsx`) |  |
+| Browse a device's tag tree from an OPC UA client | OPC UA | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/device/AddressSpaceBuilderFidelityTest.java`) |  |
+| Read an emulated tag from an OPC UA client | OPC UA | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/device/AddressSpaceBuilderIntegrationTest.java`) |  |
+| Write an emulated tag from an OPC UA client (writable and read-only) | OPC UA | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/device/TagWriteDispatcherTest.java`) |  |
+| Subscribe to an emulated tag and receive value changes | OPC UA | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/OpcUaSimulationEngineTest.java`) |  |
+| Reload the tags when the device file changes on disk (hot reload) | Background job | uncovered |  |
+| Simulation engine updates simulated tag values each tick | Background job | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/OpcUaSimulationEngineTest.java`) |  |
 
-```bash
-# L5X Parser tests
-./gradlew test --tests L5XParserTest
+## Suites
 
-# File validation tests
-./gradlew test --tests FileValidatorTest
+No real-surface suite exists yet, so no suite is named in the inventory. When one is written (real gateway
+REST, Playwright against the gateway page, an OPC UA client), name it in the Suite column and add its row here:
 
-# Security tests
-./gradlew test --tests FileUploadRoutesSecurityTest
-```
-
-### Test Reports
-
-After running tests, view detailed HTML reports:
-```
-build/reports/tests/test/index.html
-```
-
-### L5XParserTest Details (12 tests)
-
-1. **testParseBasicL5X** - Basic L5X file parsing
-2. **testParseControllerTag** - Controller-scoped tag parsing
-3. **testParseProgramTag** - Program-scoped tag parsing
-4. **testParseUDT** - User Defined Type parsing
-5. **testExpandUDT** - UDT member expansion
-6. **testParseArrayTag** - Array tag handling
-7. **testParsePredefinedTypes** - All 22 Rockwell types (TIMER, COUNTER, PID, PIDE, ALARM_ANALOG, AXIS_CIP_DRIVE, etc.)
-8. **testHandleEmptyFile** - Empty file handling
-9. **testHandleMalformedXML** - Malformed XML error handling
-10. **testHandleInvalidControllerName** - Invalid controller detection
-11. **testHandleMissingTags** - Missing tag section handling
-12. **testXXEPrevention** - XXE (XML External Entity) attack prevention
-
-**Critical Security Test**:
-```java
-@Test
-void testXXEPrevention() throws Exception {
-    // Malicious L5X with external entity reference
-    String maliciousXML = "<?xml version=\"1.0\"?>\n" +
-        "<!DOCTYPE Controller [\n" +
-        "  <!ENTITY xxe SYSTEM \"file:///etc/passwd\">\n" +
-        "]>\n" +
-        "<Controller>&xxe;</Controller>";
-
-    // Should throw exception and NOT read external file
-    assertThatThrownBy(() -> parser.parseL5X(maliciousXML))
-        .isInstanceOf(SAXParseException.class);
-}
-```
-
-### FileValidatorTest Details (10 tests)
-
-1. **testValidL5KFile** - Valid L5K file acceptance
-2. **testValidL5XFileIsRejected** - L5X rejected with L5K guidance (11.0.0)
-3. **testValidJSONFile** - Valid JSON file acceptance
-4. **testValidCSVFile** - Valid CSV file acceptance
-5. **testRejectOversizedFile** - File size limit enforcement (50MB, corrected 10/07/2026 — was
-   incorrectly documented as 10MB, see Test Case 6 below and defect B7)
-6. **testRejectEmptyFile** - Empty file rejection
-7. **testRejectInvalidExtension** - Invalid extension rejection
-8. **testRejectMismatchedContent** - Content/extension mismatch detection
-9. **testContentLengthValidation** - Content-Length header validation
-10. **testFileTypeDetection** - Automatic file type detection
-
-**Example**:
-```java
-@Test
-void testRejectOversizedFile() {
-    byte[] largeContent = new byte[51 * 1024 * 1024]; // 51MB - over the real 50MB limit
-
-    ValidationResult result = validator.validate("large.L5K", largeContent);
-
-    assertThat(result.isValid()).isFalse();
-    assertThat(result.getError()).contains("exceeds maximum");
-}
-```
-
-### FileUploadRoutesSecurityTest Details (18 tests)
-
-**Authentication Tests** (6 tests):
-1. **testUploadRequiresAuthentication** - Unauthenticated upload rejected
-2. **testUploadWithValidAuthentication** - Authenticated upload succeeds
-3. **testUploadWithInvalidCredentials** - Invalid credentials rejected
-4. **testUploadWithExpiredSession** - Expired session rejected
-5. **testUploadRequiresDesignerRole** - Role-based access control
-6. **testUploadWithAdminRole** - Admin role allowed
-
-**Path Traversal Tests** (6 tests):
-7. **testRejectPathTraversalFilename** - `../../../etc/passwd` rejected
-8. **testRejectPathTraversalDeviceName** - `../../devices` rejected
-9. **testRejectAbsolutePathFilename** - `/etc/shadow` rejected
-10. **testRejectWindowsPathTraversal** - `..\\..\\windows\\system32` rejected
-11. **testRejectURLEncodedTraversal** - `%2e%2e%2f` rejected
-12. **testAcceptSafeFilenames** - `myplc.L5K` accepted
-
-**DoS Prevention Tests** (4 tests):
-13. **testRejectMissingContentLength** - Missing Content-Length rejected
-14. **testRejectOversizedContent** - Content > 50MB rejected
-15. **testEnforceStreamingRead** - Streaming read enforced (no buffering)
-16. **testRateLimitEnforcement** - Rate limiting enforced (future)
-
-**XXE Prevention Tests** (2 tests):
-17. **testRejectXXEInL5X** - XXE attack in L5X rejected
-18. **testRejectDTDInL5X** - DTD declarations rejected
+| Suite | Command |
+| ----- | ------- |
 
 ---
 
@@ -165,7 +125,7 @@ void testRejectOversizedFile() {
 #### ✓ Build Module from Source
 
 ```bash
-cd /modules/ignition-module-plc-emulator/logix-emulator-module
+cd modules/ignition-module-plc-emulator
 ./gradlew clean build
 ```
 
@@ -215,7 +175,7 @@ unzip -l build/LogixPLCEmulator-{version}.modl | head -20
 
 Check module details:
 - **Name**: Logix PLC Emulator
-- **Version**: 11.1.8
+- **Version**: 11.1.9
 - **License**: Free Module
 - **Scopes**: G (Gateway only)
 - **Status**: Running
@@ -569,7 +529,7 @@ curl -X POST http://localhost:8088/data/logixemulator/upload \
 - File NOT uploaded
 - Logs show authentication failure
 
-**Automated Test**: `FileUploadRoutesSecurityTest.testUploadRequiresAuthentication()`
+**Automated Test**: `MutatingRoutesRoleTest.anonymousGets401` (handler level). A non-admin signed-in user gets 403: `MutatingRoutesRoleTest.nonAdminGets403`.
 
 ### Test Case 2: Path Traversal Protection
 
@@ -590,9 +550,9 @@ curl -X POST http://localhost:8088/data/logixemulator/upload \
 - Logs show path traversal attempt detected
 
 **Automated Tests**:
-- `testRejectPathTraversalFilename()`
-- `testRejectWindowsPathTraversal()`
-- `testRejectURLEncodedTraversal()`
+- `FileUploadRoutesSecurityTest.testSanitizeFileNameRejectsParentDirectory()`
+- `FileUploadRoutesSecurityTest.testSanitizeFileNameRejectsAbsolutePaths()`
+- `FileUploadRoutesSecurityTest.testSanitizeDeviceNameRejectsPathTraversal()`
 
 ### Test Case 3: XXE Attack Prevention
 
@@ -804,7 +764,7 @@ Before each release, verify:
 - [ ] OPC-UA browsing works
 
 ### Security
-- [ ] All 92 automated tests pass
+- [ ] `./gradlew test` and `cd web-ui && npm test` pass
 - [ ] Authentication enforced
 - [ ] Path traversal blocked
 - [ ] XXE attacks blocked
@@ -840,19 +800,11 @@ Before each release, verify:
 
 ### Recommended Test Files
 
-**Location**: `logix-emulator-module/test-data/`
+**Location**: `gateway/src/test/resources/` (`test-files/`, `corpus/`)
 
-1. **basic.L5K** - 5 simple tags (BOOL, DINT, REAL)
-2. **udt.L5K** - UDT definition and instance
-3. **timer_counter.L5K** - TIMER and COUNTER predefined types
-4. **pid.L5K** - PID predefined type (14 members)
-5. **large.L5K** - 1,000 tags for performance testing
-6. **controller.L5X** - XML format Rockwell export
-7. **tags.json** - JSON format tag definitions
-8. **tags.csv** - CSV format tag list
-9. **empty.L5K** - Empty file (0 bytes)
-10. **malformed.L5X** - Invalid XML for error handling
-11. **xxe-attack.L5X** - XXE attack payload for security testing
+`test-files/` holds small L5K, JSON and L5X samples (the L5X ones only exercise the rejection and the
+unregistered `L5XParser`; `malicious-xxe.l5x` and `xxe-big.l5x` are the XXE payloads). `corpus/` holds
+larger real-export style L5K files. Generate a large L5K for performance checks as below.
 
 ### Creating Test Files
 
@@ -896,11 +848,11 @@ with open('large.L5K', 'w') as f:
 
 ### Authentication Tests Failing
 
-**Symptoms**: `testUploadRequiresAuthentication()` fails
+**Symptoms**: `MutatingRoutesRoleTest` fails
 
 **Check**:
-1. SecurityContext properly injected
-2. Authentication filter registered
+1. `GatewayAuthHelper.requireAdminRole` still checks `hasRequiredRole` after `requireAuthentication`
+2. The role comes from `WebUiSession.find(ctx)`; a request with no Gateway web session has no roles and must get 403
 3. Logs show auth check executed
 
 **Solution**:
@@ -912,7 +864,7 @@ Look for "Authentication required" messages.
 
 ### XXE Test Failing
 
-**Symptoms**: `testXXEPrevention()` doesn't throw exception
+**Symptoms**: `L5XParserTest.testXXEPrevention()` doesn't throw exception (`L5XParser` is not registered with `ParserFactory`; this guards the class only)
 
 **Check**:
 1. XML security features enabled in `L5XParser.java:52-67`
@@ -964,7 +916,7 @@ Look for parse errors or validation failures.
 
 **Automated on every push**:
 1. Build module
-2. Run all 92 tests
+2. Run `./gradlew test` and the web-ui tests
 3. Generate test reports
 4. Check for test failures
 
@@ -986,7 +938,7 @@ https://github.com/Gaskony-Ignition/module-plc-emulator/actions
 
 ## Version Information
 
-**Module Version**: 11.1.8
+**Module Version**: 11.1.9
 **Ignition Compatibility**: 8.3.0+
 **Java Version**: 17
 **Test Framework**: JUnit Jupiter 5.10.1

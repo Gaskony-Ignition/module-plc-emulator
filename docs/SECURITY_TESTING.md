@@ -1,6 +1,6 @@
 # Security Testing Guide - Logix PLC Emulator
 
-**Version**: 11.1.8
+**Version**: 11.1.9
 **Last Updated**: 2026-02-21
 **Security Status**: All critical vulnerabilities resolved
 
@@ -37,12 +37,12 @@ This guide provides comprehensive security testing procedures for the Logix PLC 
 | Vulnerability | Severity | Status | Test Coverage |
 |---------------|----------|--------|---------------|
 | **XXE (XML External Entity)** | CRITICAL | ✅ FIXED | 2 automated tests |
-| **Authentication Bypass** | HIGH | ✅ FIXED | 6 automated tests |
+| **Authentication Bypass / missing role check** | HIGH | ✅ FIXED | `MutatingRoutesRoleTest` (42 cases: 6 checks on each of the 7 mutating routes) |
 | **Path Traversal** | HIGH | ✅ FIXED | 6 automated tests |
 | **Hardcoded Credentials** | MEDIUM | ✅ FIXED | Manual verification |
 | **File Size DoS** | MEDIUM | ✅ FIXED | 4 automated tests |
 
-**Total Security Tests**: 18 automated + manual verification
+**Total Security Tests**: see [Automated Security Tests](#automated-security-tests); the rest is manual verification
 
 ---
 
@@ -84,47 +84,28 @@ This guide provides comprehensive security testing procedures for the Logix PLC 
 
 ## Automated Security Tests
 
-### Running All Security Tests
+### Running the Security Tests
 
 ```bash
-./gradlew test --tests FileUploadRoutesSecurityTest
+./gradlew :gateway:test --tests '*MutatingRoutesRoleTest' --tests '*FileUploadRoutesSecurityTest' --tests '*GatewayAuthHelperTest'
 ```
 
-**Expected Output**:
-```
-FileUploadRoutesSecurityTest > testUploadRequiresAuthentication() PASSED
-FileUploadRoutesSecurityTest > testUploadWithValidAuthentication() PASSED
-FileUploadRoutesSecurityTest > testRejectPathTraversalFilename() PASSED
-FileUploadRoutesSecurityTest > testRejectPathTraversalDeviceName() PASSED
-FileUploadRoutesSecurityTest > testRejectAbsolutePathFilename() PASSED
-FileUploadRoutesSecurityTest > testRejectWindowsPathTraversal() PASSED
-FileUploadRoutesSecurityTest > testRejectURLEncodedTraversal() PASSED
-FileUploadRoutesSecurityTest > testAcceptSafeFilenames() PASSED
-FileUploadRoutesSecurityTest > testRejectMissingContentLength() PASSED
-FileUploadRoutesSecurityTest > testRejectOversizedContent() PASSED
-FileUploadRoutesSecurityTest > testEnforceStreamingRead() PASSED
-FileUploadRoutesSecurityTest > testXXEPrevention() PASSED
-FileUploadRoutesSecurityTest > testRejectDTDInL5X() PASSED
-... (18 total tests)
-
-BUILD SUCCESSFUL
-18 tests completed, 18 succeeded
-```
+These are unit tests: they call the real handler classes and fake only the Gateway session lookup
+and the servlet request/response. None of them runs against a live gateway.
 
 ### Test Coverage Matrix
 
-| Security Feature | Test Method | Line Coverage |
-|------------------|-------------|---------------|
-| Authentication enforcement | `testUploadRequiresAuthentication()` | FileUploadRoutes:771-858 |
-| Valid auth acceptance | `testUploadWithValidAuthentication()` | FileUploadRoutes:771-858 |
-| Path traversal - Unix | `testRejectPathTraversalFilename()` | FileUploadRoutes:859-923 |
-| Path traversal - Windows | `testRejectWindowsPathTraversal()` | FileUploadRoutes:859-923 |
-| Path traversal - URL encoded | `testRejectURLEncodedTraversal()` | FileUploadRoutes:859-923 |
-| Absolute path rejection | `testRejectAbsolutePathFilename()` | FileUploadRoutes:859-923 |
-| XXE prevention | `testXXEPrevention()` | L5XParser:52-67 |
-| DTD rejection | `testRejectDTDInL5X()` | L5XParser:52-67 |
-| File size DoS | `testRejectOversizedContent()` | FileUploadRoutes:137-216 |
-| Content-Length validation | `testRejectMissingContentLength()` | FileUploadRoutes:137-216 |
+| Security Feature | Test | Code |
+|------------------|------|------|
+| Role gate on the 7 mutating routes: non-admin and no-role users get 403 and nothing behind the gate runs; no Gateway web session gets 403; Administrator passes; role match ignores case; anonymous gets 401 | `MutatingRoutesRoleTest` | `GatewayAuthHelper.requireAdminRole` |
+| Upload size cap follows the device's Max File Size (MB) setting | `DeviceControllerUploadSizeTest` | `DeviceController.handleFileUpload` |
+| "Signed in" check, CSRF header, client IP, log sanitising | `GatewayAuthHelperTest` | `GatewayAuthHelper` |
+| File name sanitising, device name validation, path traversal, symlinks | `FileUploadRoutesSecurityTest` (tests `PathSecurity` only) | `PathSecurity` |
+| File content and size validation | `FileValidatorTest` | `FileValidator` |
+| XXE prevention in the L5X parser (the parser is not registered; `.l5x` uploads are rejected) | `L5XParserTest` | `L5XParser` |
+
+Not covered by any automated test: session expiry, session fixation, and the rate limiters
+against a real gateway (see the manual cases below).
 
 ---
 
@@ -302,135 +283,57 @@ watch -n 1 'ps aux | grep ignition'
 
 ## Authentication Testing
 
-### Background
+### What the code does
 
-File upload endpoints MUST require authentication. Unauthenticated access could allow attackers to:
-- Upload malicious files
-- Create unauthorized devices
-- Exfiltrate configuration data
-- Perform reconnaissance
+Every route is mounted `OPEN_ROUTE`; the module checks access itself in the handler
+(`GatewayAuthHelper`, `gateway/src/main/java/com/inductiveautomation/logixemulator/gateway/web/GatewayAuthHelper.java`).
 
-### Fixed Implementation
+| Routes | Check | Failure |
+|--------|-------|---------|
+| `/health`, `/auth/status`, `/auth/check` | none (public; `/auth/check` answers 401 itself when nobody is signed in) | n/a |
+| Read-only routes: `devices`, `device/:name/status`, `tags`, `tags/children`, `tags/live`, `tags/simulated`, `versions`, `system/stats`, `system/logs` | signed in (`requireAuthentication`) | 401 `{"success": false, "error": "Authentication required"}` |
+| Mutating routes: `POST upload`, `DELETE device/:name/delete`, `POST versions/revert`, `POST tag/write`, `POST tag/simulate`, `POST simulation/scope`, `POST simulation/all` | signed in, then the Gateway web session must hold the `Administrator` role, matched case-insensitively (`requireAdminRole`), then the `X-Requested-With: XMLHttpRequest` header | 401 as above; 403 `{"success": false, "error": "Forbidden — the Administrator role is required"}` for a signed-in user without the role; 403 for a missing CSRF header |
 
-**Location**: `gateway/src/main/java/com/inductiveautomation/logixemulator/gateway/web/FileUploadRoutes.java:771-858`
-
-**Authentication Check**:
-```java
-SecurityContext securityContext = gatewayContext.getSecurityManager().getSecurityContext();
-
-if (securityContext == null || !securityContext.isAuthenticated()) {
-    response.setStatus(401);
-    response.getWriter().write("{\"error\": \"Authentication required\"}");
-    return;
-}
-```
-
-**Key Fix**: Removed 1-second fallback that allowed temporary unauthenticated access.
+The required role is the constant `GatewayAuthHelper.REQUIRED_ROLE`; there is no setting for it.
+The roles come from `WebUiSession.find(ctx)` (the Gateway web session behind the request). A
+request that has the module's "signed in" markers but no Gateway web session has no roles and gets 403.
 
 ### Test Case 1: Unauthenticated Upload Attempt
 
 **Test**:
 ```bash
-curl -v -X POST http://localhost:8088/data/logixemulator/upload \
-  -H "Content-Type: multipart/form-data" \
-  -F "file=@test.L5K" \
-  -F "deviceName=TestDevice"
+curl -v -X POST "http://localhost:8088/data/logixemulator/upload?device=TestDevice" \
+  -H "X-Requested-With: XMLHttpRequest" \
+  --data-binary @test.L5K
 ```
 
-**Expected Result**:
-- **Response Status**: 401 Unauthorized
-- **Response Body**: `{"error": "Authentication required"}`
-- **Response Headers**: `WWW-Authenticate: Basic realm="Ignition"`
-- **File NOT Uploaded**: Verify no files created in temp directory
-- **Device NOT Created**: Verify device list unchanged
-- **Logs**: `Authentication required for file upload`
+**Expected Result**: 401 and `{"success": false, "error": "Authentication required"}`; no file written, no device change.
 
-**Automated Test**: `FileUploadRoutesSecurityTest.testUploadRequiresAuthentication()`
+**Automated Test**: `MutatingRoutesRoleTest.anonymousGets401` (all 7 mutating routes, handler level).
 
-### Test Case 2: Valid Authentication
+### Test Case 2: Signed in as an Administrator
 
-**Test**:
-```bash
-curl -X POST http://localhost:8088/data/logixemulator/upload \
-  -u admin:password \
-  -H "Content-Type: multipart/form-data" \
-  -F "file=@test.L5K" \
-  -F "deviceName=TestDevice"
-```
+Use a Gateway web session cookie for a user holding the `Administrator` role (Basic auth is not accepted).
 
-**Expected Result**:
-- **Response Status**: 200 OK
-- **Response Body**: `{"success": true, "message": "File uploaded successfully"}`
-- **File Processed**: Tags created from file
-- **Logs**: `File uploaded by user: admin`
+**Expected Result**: the upload is processed (200, or 4xx for a bad file); the user is named in the gateway log.
 
-**Automated Test**: `FileUploadRoutesSecurityTest.testUploadWithValidAuthentication()`
+**Automated Test**: `MutatingRoutesRoleTest.adminPasses` and `roleMatchIgnoresCase` (handler level; passing the gate is shown by reaching the next check).
 
-### Test Case 3: Invalid Credentials
+### Test Case 3: Role-Based Access Control
 
-**Test**:
-```bash
-curl -v -X POST http://localhost:8088/data/logixemulator/upload \
-  -u hacker:wrongpassword \
-  -H "Content-Type: multipart/form-data" \
-  -F "file=@test.L5K"
-```
-
-**Expected Result**:
-- **Response Status**: 401 Unauthorized
-- **Failed Login Logged**: Check Gateway audit log
-- **Account Lockout**: After 5 failed attempts (if enabled)
-
-### Test Case 4: Expired Session
-
-**Test**:
-1. Obtain valid session cookie
-2. Wait for session timeout (default 30 minutes)
-3. Attempt upload with expired session
-
-**Expected Result**:
-- **Response Status**: 401 Unauthorized
-- **Redirect**: To login page (for web UI)
-- **Session Invalidated**: Cannot reuse expired session
-
-### Test Case 5: Session Fixation Attack
-
-**Attack Scenario**:
-1. Attacker creates session before login
-2. Tricks victim into logging in with attacker's session ID
-3. Attacker uses victim's authenticated session
-
-**Test**:
-```bash
-# Get session cookie before auth
-COOKIE=$(curl -c - http://localhost:8088/data/logixemulator/upload | grep JSESSIONID)
-
-# Attempt to use pre-auth cookie after victim login
-curl -b "$COOKIE" -X POST http://localhost:8088/data/logixemulator/upload \
-  -F "file=@test.L5K"
-```
-
-**Expected Result**:
-- **Response Status**: 401 Unauthorized
-- **Session Regenerated**: Ignition regenerates session ID on login
-- **Old Session Invalid**: Pre-auth cookie cannot be used post-auth
-
-### Test Case 6: Role-Based Access Control
-
-**Test**:
-```bash
-# Login as user with "Viewer" role (no upload permissions)
-curl -X POST http://localhost:8088/data/logixemulator/upload \
-  -u viewer:viewpass \
-  -F "file=@test.L5K"
-```
+**Test**: sign in as a user without the `Administrator` role (for example only `Designer`) and call any mutating route.
 
 **Expected Result**:
 - **Response Status**: 403 Forbidden
-- **Response Body**: `{"error": "Insufficient permissions"}`
-- **Required Role**: Designer or Admin
+- **Response Body**: `{"success": false, "error": "Forbidden — the Administrator role is required"}`
+- Nothing behind the gate runs: no rate-limit count, no device lookup, no file or tag change.
 
-**Automated Test**: `FileUploadRoutesSecurityTest.testUploadRequiresDesignerRole()`
+**Automated Test**: `MutatingRoutesRoleTest.nonAdminGets403`, `noRolesGets403`, `noGatewaySessionGets403` (handler level, all 7 mutating routes).
+
+### Test Case 4: Expired Session or Session Fixation (manual only)
+
+Expired and pre-login sessions are the Gateway's to reject, not this module's. No automated test.
+Expect 401 for a request with an expired or pre-login cookie.
 
 ---
 
@@ -494,7 +397,7 @@ curl -X POST http://localhost:8088/data/logixemulator/upload \
 - **Sanitized Filename**: Stored as `___.___etc_passwd` (if storage attempted)
 - **Logs**: `Path traversal attempt detected: ../../../etc/passwd`
 
-**Automated Test**: `FileUploadRoutesSecurityTest.testRejectPathTraversalFilename()`
+**Automated Test**: `FileUploadRoutesSecurityTest.testSanitizeFileNameRejectsParentDirectory()` (tests `PathSecurity` only)
 
 ### Test Case 2: Windows Path Traversal
 
@@ -518,7 +421,7 @@ curl -X POST http://localhost:8088/data/logixemulator/upload \
 - **Error**: Path traversal detected
 - **Windows Paths Rejected**: Backslashes sanitized
 
-**Automated Test**: `FileUploadRoutesSecurityTest.testRejectWindowsPathTraversal()`
+**Automated Test**: `FileUploadRoutesSecurityTest.testSanitizeFileNameRejectsParentDirectory()` (includes a backslash case; `PathSecurity` only)
 
 ### Test Case 3: URL-Encoded Path Traversal
 
@@ -542,7 +445,7 @@ curl -X POST http://localhost:8088/data/logixemulator/upload \
 - **URL Decoding Handled**: Decoded before validation
 - **Path Traversal Detected**: Even after decoding
 
-**Automated Test**: `FileUploadRoutesSecurityTest.testRejectURLEncodedTraversal()`
+**Automated Test**: none for the URL-encoded form
 
 ### Test Case 4: Absolute Path Injection
 
@@ -567,7 +470,7 @@ curl -X POST http://localhost:8088/data/logixemulator/upload \
 - **Error**: Absolute paths rejected
 - **Canonical Path Check**: Validates final path is within allowed directory
 
-**Automated Test**: `FileUploadRoutesSecurityTest.testRejectAbsolutePathFilename()`
+**Automated Test**: `FileUploadRoutesSecurityTest.testSanitizeFileNameRejectsAbsolutePaths()`
 
 ### Test Case 5: Null Byte Injection
 
@@ -614,7 +517,7 @@ curl -X POST http://localhost:8088/data/logixemulator/upload \
 - **Error**: Invalid device name
 - **OPC-UA Node NOT Created**: Prevents namespace pollution
 
-**Automated Test**: `FileUploadRoutesSecurityTest.testRejectPathTraversalDeviceName()`
+**Automated Test**: `FileUploadRoutesSecurityTest.testSanitizeDeviceNameRejectsPathTraversal()`
 
 ---
 
@@ -630,33 +533,35 @@ DoS attacks attempt to exhaust server resources (memory, CPU, disk) to make the 
 
 **Test**:
 ```bash
-# Generate 15MB file (exceeds 10MB limit)
-dd if=/dev/zero of=huge.L5K bs=1M count=15
+# Generate a 60MB file (exceeds the default 50MB limit; a device may set 1-500MB)
+dd if=/dev/zero of=huge.L5K bs=1M count=60
 
 # Attempt upload
 curl -X POST http://localhost:8088/data/logixemulator/upload \
-  -u admin:password \
-  -H "Content-Type: multipart/form-data" \
-  -F "file=@huge.L5K"
+  -b "<Administrator session cookie>" \
+  -H "X-Requested-With: XMLHttpRequest" \
+  --data-binary @huge.L5K
 ```
 
 **Expected Result**:
 - **Response Status**: 413 Payload Too Large
 - **Response Time**: < 1 second (rejected before reading)
 - **Memory Usage**: No spike in JVM heap
-- **Logs**: `File size (15728640 bytes) exceeds maximum (10485760 bytes)`
+- **Error**: `File too large: 60 MB exceeds max 50 MB` (the limit is the device's Max File Size (MB) setting when `?device=` names one)
+
+**Automated Test**: `DeviceControllerUploadSizeTest` (handler level)
 
 **Implementation**:
 ```java
 // Check Content-Length header BEFORE reading body
-long contentLength = request.getContentLength();
-if (contentLength > MAX_FILE_SIZE) {
+long contentLength = request.getContentLengthLong();
+if (contentLength > maxSize) {
     response.setStatus(413);
     return;
 }
 ```
 
-**Automated Test**: `FileValidatorTest.testRejectOversizedFile()`
+**Automated Test**: `FileValidatorTest.testFileTooLarge()`
 
 ### Test Case 2: Missing Content-Length Header
 
@@ -671,11 +576,9 @@ curl -X POST http://localhost:8088/data/logixemulator/upload \
 ```
 
 **Expected Result**:
-- **Response Status**: 411 Length Required
-- **Error**: Content-Length header required
-- **No Reading**: Request body not processed
+- The module does not require Content-Length. The body is read as a stream and the read stops once it passes the device's Max File Size (MB) setting (50 MB when no device is named): the request fails with 500 and nothing is saved.
 
-**Automated Test**: `FileUploadRoutesSecurityTest.testRejectMissingContentLength()`
+**Automated Test**: `DeviceControllerUploadSizeTest.streamedBodyCappedAtDeviceLimit()`
 
 ### Test Case 3: Slowloris Attack
 
@@ -804,10 +707,10 @@ ls -l module-keystore.jks
 Before releasing any new version, verify:
 
 #### Automated Tests
-- [ ] All 18 security tests pass
+- [ ] `./gradlew test` passes (security classes listed under Automated Security Tests)
 - [ ] XXE tests pass (L5XParserTest)
-- [ ] Authentication tests pass (FileUploadRoutesSecurityTest)
-- [ ] Path traversal tests pass (FileUploadRoutesSecurityTest)
+- [ ] Role gate tests pass (MutatingRoutesRoleTest)
+- [ ] Path traversal tests pass (FileUploadRoutesSecurityTest, tests PathSecurity only)
 - [ ] DoS tests pass (FileValidatorTest)
 
 #### Manual Verification
@@ -932,7 +835,7 @@ Discoverer:
 
 ## Version Information
 
-**Module Version**: 11.1.8
+**Module Version**: 11.1.9
 **Security Review Date**: 2025-11-22
 **Next Scheduled Review**: 2026-02-22 (quarterly)
 **Security Contact**: security@yourcompany.com

@@ -130,7 +130,7 @@ public class SimulationController {
      * Request body: { "tagPath": "Controller:Global/MyTag", "value": "123" }
      */
     public JSONObject handleWriteTag(RequestContext ctx, HttpServletResponse resp) throws JSONException {
-        try { if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) return null; }
+        try { if (!GatewayAuthHelper.requireAdminRole(ctx, resp)) return null; }
         catch (Exception e) { resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR); return null; }
 
         JSONObject result = new JSONObject();
@@ -210,7 +210,7 @@ public class SimulationController {
      * Request body: { "tagPath": "Controller:Global/MyTag", "enabled": true, "pattern": "sine" }
      */
     public JSONObject handleToggleTagSimulation(RequestContext ctx, HttpServletResponse resp) throws JSONException {
-        try { if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) return null; }
+        try { if (!GatewayAuthHelper.requireAdminRole(ctx, resp)) return null; }
         catch (Exception e) { resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR); return null; }
 
         JSONObject result = new JSONObject();
@@ -353,7 +353,7 @@ public class SimulationController {
      * Request body: { "scope": "Controller:Global", "enabled": true }
      */
     public JSONObject handleBulkSimulationByScope(RequestContext ctx, HttpServletResponse resp) throws JSONException {
-        try { if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) return null; }
+        try { if (!GatewayAuthHelper.requireAdminRole(ctx, resp)) return null; }
         catch (Exception e) { resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR); return null; }
 
         JSONObject result = new JSONObject();
@@ -430,7 +430,7 @@ public class SimulationController {
      * Request body: { "enabled": true }
      */
     public JSONObject handleBulkSimulationAll(RequestContext ctx, HttpServletResponse resp) throws JSONException {
-        try { if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) return null; }
+        try { if (!GatewayAuthHelper.requireAdminRole(ctx, resp)) return null; }
         catch (Exception e) { resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR); return null; }
 
         JSONObject result = new JSONObject();

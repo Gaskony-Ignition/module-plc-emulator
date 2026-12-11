@@ -41,9 +41,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * (atomic type mapping, initial values) fixes and their §5 checklist rows. All Stage C
  * assertions are now enabled; nothing in this suite is pending other work.
  *
- * <p><b>Enable mechanism.</b> {@code @Tag("fidelity")} tests are excluded from the default
- * {@code ./gradlew test}; run them via {@code ./gradlew :gateway:fidelityTest} or
- * {@code ./gradlew :gateway:test -PincludeFidelity}.
+ * <p><b>Running.</b> {@code @Tag("fidelity")} tests run in the default {@code ./gradlew test};
+ * {@code ./gradlew :gateway:fidelityTest} runs only this suite.
  *
  * <p>Each assertion traces to an ADDRESSING.md rule (DOC-CONFIRMED unless noted). The stubbed
  * {@link AddressSpaceBuilder.NodeContext} echoes each identifier verbatim as the NodeId's string

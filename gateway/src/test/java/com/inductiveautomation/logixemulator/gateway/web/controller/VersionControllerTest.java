@@ -6,6 +6,7 @@ import com.inductiveautomation.logixemulator.gateway.device.LogixEmulatorDevice;
 import com.inductiveautomation.logixemulator.gateway.web.DeviceFileManager;
 import com.inductiveautomation.logixemulator.gateway.web.RateLimiter;
 import org.json.JSONObject;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -49,10 +50,18 @@ class VersionControllerTest {
 
     VersionController controller;
 
+    AdminSession adminSession;
+
     @BeforeEach
     void setUp() {
         controller = new VersionController(deviceManager, readRateLimiter, writeRateLimiter);
         lenient().when(ctx.getRequest()).thenReturn(request);
+        adminSession = new AdminSession(ctx);
+    }
+
+    @AfterEach
+    void closeAdminSession() {
+        adminSession.close();
     }
 
     private void authenticate() {

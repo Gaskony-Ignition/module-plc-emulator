@@ -5,6 +5,27 @@ All notable changes to the Logix PLC Emulator module will be documented in this 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [11.1.9] - 2026-12-11
+### Security
+- **Changing state now needs the Administrator role.** Upload, delete, revert, tag write, per-tag
+  simulation and both bulk simulation routes returned success for any signed-in Gateway user. They
+  now return 403 unless the Gateway web session holds the `Administrator` role (case-insensitive;
+  a constant in `GatewayAuthHelper`, not a setting). Read-only routes still need only a signed-in
+  user; `/health`, `/auth/status` and `/auth/check` stay public. This reverses the 10/08/2026
+  "no administrator tier" decision. The security guide and README now describe what the code does.
+
+### Fixed
+- **"Max File Size (MB)" was shown but ignored** (known issue #11). The upload reads the target
+  device from the query string before the body and applies that device's setting (clamped to
+  1-500 MB) to the Content-Length check, the streamed read and the content validation. With no
+  device named the limit is still 50 MB.
+
+### Changed
+- The `@Tag("fidelity")` tests (20) run in the default `./gradlew test`; the `fidelityTest` task
+  still runs only them. The `-PincludeFidelity` switch is gone.
+- `docs/TESTING.md` is rewritten at the top (real test counts, paths) and gains the action
+  inventory the release gate reads. No action has a real-surface test yet, so every row is uncovered.
+
 ## [11.1.8] - 2026-11-26
 ### Fixed
 - **A device whose program file failed to parse counted as simulating.** The Dashboard's

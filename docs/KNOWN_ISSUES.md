@@ -1,6 +1,6 @@
 # Known Issues and Limitations
 
-## Current Version: v11.1.8
+## Current Version: v11.1.9
 
 ### Known Limitations
 
@@ -256,50 +256,17 @@ array rendering with the OPC-UA address space.
 
 ---
 
-#### 11. "Max File Size (MB)" Device Setting Is Not Enforced (Uploads Are Fixed at 50 MB)
-
-**Status**: Deferred by decision (27/07/2026) — real, low impact, not worth the release risk
-**Severity**: Low (the limit is enforced and fails safe; only its *configurability* is missing)
-
-The device config exposes a **Max File Size (MB)** field (`ParserSettings.maxFileSizeMB`,
-documented as 1–500 MB) with a `getValidatedMaxFileSizeMB()` accessor that **has no call sites**.
-Every size gate resolves to the hardcoded `FileValidator.DEFAULT_MAX_SIZE_MB` (50 MB):
-`DeviceController.handleFileUpload` uses `FileValidator.getMaxFileSizeMB()` for both the
-`Content-Length` pre-check and the streaming read cap, and `validateContent` is called on the
-single-argument overload that defaults to the same constant. Raising the field therefore has no
-effect, and a >50 MB upload cannot be accepted by any documented means.
-
-**Why deferred rather than fixed:** nothing comes close to the ceiling. The largest real site
-export is 5.5 MB (`DemoWWTP-sample-a.L5K`) for a ~5,000-tag plant program — about
-9× headroom; reaching 50 MB needs roughly a 50,000-tag controller. Against that, the fix is not
-local: applying a *per-device* limit requires resolving the device before the request body is
-consumed, but `getParameter("device")` is currently read *after* `readRequestContent()`.
-Reordering that touches servlet body/parameter consumption on the upload path — the wrong change
-to make immediately before a release for no current user benefit.
-
-**Impact**: an operator who does hit the 50 MB cap will find the Max File Size field, raise it,
-retry, and fail again with no explanation. This is the same "UI promises what the code does not
-do" defect class as the L5X/README mismatch that prompted the 11.0.0 format withdrawal.
-
-**When to fix**: as soon as a genuine >50 MB export appears, or opportunistically alongside any
-other change to `handleFileUpload`. The fix should resolve the device name from the query string
-(`getQueryString()`, which never touches the body) rather than reordering `getParameter()`, then
-pass `getValidatedMaxFileSizeMB()` through to all three gates. Until then, treat the field as
-display-only.
-
----
-
 ## Reporting New Issues
 
 If you encounter issues not listed here:
 
 1. **Check Gateway Logs**: `Status > Logs > Gateway` (filter for "logixemulator")
-2. **Verify Module Version**: Config > Modules (should show v11.1.8)
+2. **Verify Module Version**: Config > Modules (should show v11.1.9)
 3. **Check Device Status**: Config > Devices > Edit device (status field shows current state)
 
 **Report Issues With:**
 - Ignition version (e.g., 8.3.2)
-- Module version (e.g., v11.1.8)
+- Module version (e.g., v11.1.9)
 - Parser type being used
 - Steps to reproduce
 - Relevant log excerpts
@@ -311,6 +278,9 @@ If you encounter issues not listed here:
 ## Resolved Issues
 
 The following issues have been **completely resolved**:
+
+### v11.1.9 Fixes:
+- #11 "Max File Size (MB)" device setting was shown but ignored (uploads fixed at 50 MB) -> **FIXED in v11.1.9** (the upload reads the target device from the query string before the body, so the setting, clamped to 1-500 MB, caps the Content-Length check, the streamed read and content validation; with no device named the default is still 50 MB)
 
 ### v11.1.8 Fixes:
 - #12 A device whose program file failed to parse still counted as simulating on the Dashboard and Simulation views -> **FIXED in v11.1.8** (the device list and status now report `simulating`, true only when simulation is on and a file loaded; the counts use it)
@@ -349,20 +319,13 @@ The parameter is now accepted and ignored; results are always scoped to this
 module's own loggers. Reading the whole Gateway log is what Ignition's own
 **Status > Logs** page is for, behind the platform's own permissions.
 
-### No administrator tier — BY DESIGN (a decision on 10/08/2026)
+### Administrator role on every mutating route (v11.1.9, owner decision 11/12/2026)
 
-This module has no administrator tier. `GatewayAuthHelper` offers
-`requireAuthentication()` and `requireCSRFToken()` and nothing else, so every
-route — including mutating ones such as `SimulationController.handleWriteTag`
-(`POST /data/logixemulator/device/.../tag`) — is gated on "is this caller
-logged into the Gateway or Designer?" and nothing more.
+This reverses the 10/08/2026 decision that any signed-in user may change state. Upload, delete,
+revert, tag write, per-tag simulation and both bulk simulation routes now require the
+`Administrator` role on the Gateway web session (`GatewayAuthHelper.requireAdminRole`, case-insensitive,
+a constant, not a setting); a signed-in user without it gets 403. Read-only routes still need only a
+signed-in user. `/health`, `/auth/status` and `/auth/check` stay public.
 
-The 10/08/2026 security review raised this as a gap. It is not one: **anyone
-logged into the Gateway or Designer is meant to be able to change these
-values.** This is a development and testing tool — driving tag values and
-toggling simulation is the entire point of it, and requiring an administrator
-role to do so would defeat the purpose. Treat authenticated access as the
-intended boundary and do not "fix" this in a later pass.
-
-The log-scoping change above is a different matter and stands: reading every
-other module's log output was never part of this module's job.
+The log-scoping change above stands: reading every other module's log output was never part of this
+module's job.
