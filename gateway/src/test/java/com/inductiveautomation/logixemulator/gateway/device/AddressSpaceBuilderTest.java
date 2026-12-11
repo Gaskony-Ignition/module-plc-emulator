@@ -9,7 +9,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 /**
  * Unit tests for AddressSpaceBuilder pure-logic helpers.
@@ -35,7 +36,7 @@ class AddressSpaceBuilderTest {
     void setUp() {
         // nodeAdder is unused for pure-logic tests
         builder = new AddressSpaceBuilder(
-            node -> {},
+            node -> { },
             "TestDevice",
             LoggerFactory.getLogger(AddressSpaceBuilderTest.class)
         );

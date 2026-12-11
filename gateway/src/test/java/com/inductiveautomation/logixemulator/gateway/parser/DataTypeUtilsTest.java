@@ -3,8 +3,9 @@ package com.inductiveautomation.logixemulator.gateway.parser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.DisplayName;
 
-import static org.assertj.core.api.Assertions.*;
-import static com.inductiveautomation.logixemulator.gateway.parser.DataTypeUtils.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static com.inductiveautomation.logixemulator.gateway.parser.DataTypeUtils.getDefaultValue;
+import static com.inductiveautomation.logixemulator.gateway.parser.DataTypeUtils.normalizeDataType;
 
 /**
  * Unit tests for DataTypeUtils.

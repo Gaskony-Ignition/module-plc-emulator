@@ -2,7 +2,6 @@ package com.inductiveautomation.logixemulator.gateway.parser;
 
 import com.google.gson.JsonObject;
 
-import java.io.File;
 
 /**
  * Base interface for PLC file parsers.

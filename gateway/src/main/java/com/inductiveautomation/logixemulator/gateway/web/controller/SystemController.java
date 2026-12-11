@@ -62,8 +62,14 @@ public class SystemController {
      * System stats — CPU usage, RAM usage, device count, module version.
      */
     public JSONObject handleSystemStats(RequestContext ctx, HttpServletResponse resp) throws JSONException {
-        try { if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) return null; }
-        catch (Exception e) { resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR); return null; }
+        try {
+            if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) {
+                return null;
+            }
+        } catch (Exception e) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return null;
+        }
 
         JSONObject result = new JSONObject();
 
@@ -73,7 +79,9 @@ public class SystemController {
         try {
             if (osBean instanceof com.sun.management.OperatingSystemMXBean sunBean) {
                 cpuPercent = sunBean.getCpuLoad() * 100;
-                if (cpuPercent < 0) cpuPercent = 0;
+                if (cpuPercent < 0) {
+                    cpuPercent = 0;
+                }
 
                 long ramTotal = sunBean.getTotalMemorySize();
                 long ramFree = sunBean.getFreeMemorySize();
@@ -116,14 +124,23 @@ public class SystemController {
      *                 always filtered to this module's own loggers.
      */
     public JSONObject handleSystemLogs(RequestContext ctx, HttpServletResponse resp) throws JSONException {
-        try { if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) return null; }
-        catch (Exception e) { resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR); return null; }
+        try {
+            if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) {
+                return null;
+            }
+        } catch (Exception e) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return null;
+        }
 
         JSONObject result = new JSONObject();
 
         RateLimiter.RateLimitResult readRate = readRateLimiter.checkRequest(
             GatewayAuthHelper.getUsername(ctx), GatewayAuthHelper.getClientIP(ctx));
-        if (!readRate.isAllowed()) { resp.setStatus(429); return result.put("success", false).put("error", "Rate limit exceeded"); }
+        if (!readRate.isAllowed()) {
+            resp.setStatus(429);
+            return result.put("success", false).put("error", "Rate limit exceeded");
+        }
 
         int limit = Math.min(parseIntParam(ctx, "limit", 100), 500);
         String levelParam = ctx.getRequest().getParameter("level");
@@ -172,7 +189,9 @@ public class SystemController {
                 // Track the last event_id for client-side incremental polling
                 try {
                     long id = Long.parseLong(entry.getString("id"));
-                    if (id > lastEventId) lastEventId = id;
+                    if (id > lastEventId) {
+                        lastEventId = id;
+                    }
                 } catch (Exception ignored) { /* ignore */ }
             }
 

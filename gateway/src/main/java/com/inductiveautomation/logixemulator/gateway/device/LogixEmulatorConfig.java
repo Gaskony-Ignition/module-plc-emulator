@@ -138,8 +138,12 @@ public record LogixEmulatorConfig(General general, ParserSettings parser, Simula
          * Returns the max file size, clamped to valid range (1-500 MB).
          */
         public int getValidatedMaxFileSizeMB() {
-            if (maxFileSizeMB < 1) return 1;
-            if (maxFileSizeMB > 500) return 500;
+            if (maxFileSizeMB < 1) {
+                return 1;
+            }
+            if (maxFileSizeMB > 500) {
+                return 500;
+            }
             return maxFileSizeMB;
         }
     }

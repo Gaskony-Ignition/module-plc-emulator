@@ -13,7 +13,6 @@ import org.w3c.dom.NodeList;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.ByteArrayInputStream;
-import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -21,7 +20,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static com.inductiveautomation.logixemulator.gateway.parser.DataTypeUtils.*;
+import static com.inductiveautomation.logixemulator.gateway.parser.DataTypeUtils.getDefaultValue;
 
 /**
  * Parser for Rockwell L5X files (Studio 5000 / RSLogix 5000 XML export).

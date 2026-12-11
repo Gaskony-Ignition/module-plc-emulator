@@ -13,8 +13,6 @@ import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -294,7 +292,7 @@ class TagSimulationFacadeTest {
         // Simulate the simulation engine being recreated after a hot-reload.
         OpcUaSimulationEngine first = engine;
         OpcUaSimulationEngine second = org.mockito.Mockito.mock(OpcUaSimulationEngine.class);
-        OpcUaSimulationEngine[] holder = { first };
+        OpcUaSimulationEngine[] holder = {first};
 
         TagSimulationFacade f = new TagSimulationFacade(() -> holder[0], tagPathsSupplier);
 

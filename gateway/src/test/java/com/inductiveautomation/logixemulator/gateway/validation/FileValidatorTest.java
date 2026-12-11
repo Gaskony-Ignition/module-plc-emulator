@@ -2,7 +2,7 @@ package com.inductiveautomation.logixemulator.gateway.validation;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.DisplayName;
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Unit tests for FileValidator.
@@ -61,7 +61,7 @@ class FileValidatorTest {
     @Test
     @DisplayName("11.0.0: .l5x rejection is case-insensitive and independent of content")
     void testL5XRejectedRegardlessOfCaseAndContent() {
-        for (String name : new String[] { "prog.l5x", "prog.L5X", "prog.L5x" }) {
+        for (String name : new String[] {"prog.l5x", "prog.L5X", "prog.L5x"}) {
             FileValidator.ValidationResult result =
                 FileValidator.validateContent("anything at all", name);
 

@@ -54,7 +54,7 @@ public final class FilePreparation {
      * is uploaded. See CHANGELOG "Removed".</p>
      */
     private static final String[] PLC_EXTENSIONS =
-        { ".L5K", ".l5k", ".json", ".JSON", ".csv", ".CSV" };
+        {".L5K", ".l5k", ".json", ".JSON", ".csv", ".CSV"};
 
     private final DeviceContext context;
     private final LogixEmulatorConfig config;

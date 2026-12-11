@@ -154,8 +154,12 @@ public final class GatewayAuthHelper {
      */
     public static String getUsername(RequestContext ctx) {
         var req = ctx.getRequest();
-        if (req.getRemoteUser() != null) return req.getRemoteUser();
-        if (req.getUserPrincipal() != null) return req.getUserPrincipal().getName();
+        if (req.getRemoteUser() != null) {
+            return req.getRemoteUser();
+        }
+        if (req.getUserPrincipal() != null) {
+            return req.getUserPrincipal().getName();
+        }
         return "anon-" + getClientIP(ctx);
     }
 
@@ -206,7 +210,9 @@ public final class GatewayAuthHelper {
 
     /** Removes CR/LF from user-controlled strings to prevent log injection. */
     public static String sanitizeForLog(String value) {
-        if (value == null) return "null";
+        if (value == null) {
+            return "null";
+        }
         return value.replace("\r", "\\r").replace("\n", "\\n");
     }
 
@@ -226,7 +232,9 @@ public final class GatewayAuthHelper {
             long total = 0;
             while ((read = reader.read(buffer)) != -1) {
                 total += read;
-                if (total > maxSize) throw new IllegalStateException("File size exceeds maximum");
+                if (total > maxSize) {
+                    throw new IllegalStateException("File size exceeds maximum");
+                }
                 content.append(buffer, 0, read);
             }
         }

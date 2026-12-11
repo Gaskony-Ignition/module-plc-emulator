@@ -27,22 +27,22 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class SimulatorModuleHook extends AbstractDeviceModuleHook implements DeviceRegistry {
 
-    private static volatile SimulatorModuleHook INSTANCE;
+    private static volatile SimulatorModuleHook instance;
 
     /** Returns the singleton instance (set during {@link #setup}). May be {@code null} before module startup. */
     public static SimulatorModuleHook getInstance() {
-        return INSTANCE;
+        return instance;
     }
 
     private static final Logger logger = LoggerFactory.getLogger(SimulatorModuleHook.class);
     private GatewayContext context;
 
     // Device registry for file upload routes to access devices
-    private static final Map<String, LogixEmulatorDevice> deviceRegistry = new ConcurrentHashMap<>();
+    private static final Map<String, LogixEmulatorDevice> DEVICE_REGISTRY = new ConcurrentHashMap<>();
 
     @Override
     public void setup(GatewayContext context) {
-        INSTANCE = this;
+        instance = this;
         this.context = context;
         logger.info("Logix PLC Emulator module setup - GatewayContext initialized: {}", (context != null));
 
@@ -160,23 +160,23 @@ public class SimulatorModuleHook extends AbstractDeviceModuleHook implements Dev
 
     @Override
     public Optional<LogixEmulatorDevice> findDeviceByName(String name) {
-        return Optional.ofNullable(deviceRegistry.get(name));
+        return Optional.ofNullable(DEVICE_REGISTRY.get(name));
     }
 
     @Override
     public Collection<LogixEmulatorDevice> getRegisteredDevices() {
-        return deviceRegistry.values();
+        return DEVICE_REGISTRY.values();
     }
 
     @Override
     public void registerDevice(String name, LogixEmulatorDevice device) {
-        deviceRegistry.put(name, device);
+        DEVICE_REGISTRY.put(name, device);
         logger.info("Device registered: {}", name);
     }
 
     @Override
     public void unregisterDevice(String name) {
-        deviceRegistry.remove(name);
+        DEVICE_REGISTRY.remove(name);
         logger.info("Device unregistered: {}", name);
     }
 

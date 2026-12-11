@@ -30,7 +30,12 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * KNOWN_ISSUES #11: the upload honours the target device's "Max File Size (MB)" setting
@@ -93,9 +98,15 @@ class DeviceControllerUploadSizeTest {
     private static ServletInputStream emptyBody() {
         ByteArrayInputStream in = new ByteArrayInputStream(new byte[0]);
         return new ServletInputStream() {
-            @Override public int read() { return in.read(); }
-            @Override public boolean isFinished() { return in.available() == 0; }
-            @Override public boolean isReady() { return true; }
+            @Override public int read() {
+                return in.read();
+            }
+            @Override public boolean isFinished() {
+                return in.available() == 0;
+            }
+            @Override public boolean isReady() {
+                return true;
+            }
             @Override public void setReadListener(ReadListener listener) { }
         };
     }
@@ -136,10 +147,18 @@ class DeviceControllerUploadSizeTest {
         java.util.Arrays.fill(twoMB, (byte) 'a');
         ByteArrayInputStream in = new ByteArrayInputStream(twoMB);
         when(request.getInputStream()).thenReturn(new ServletInputStream() {
-            @Override public int read() { return in.read(); }
-            @Override public int read(byte[] b, int off, int len) { return in.read(b, off, len); }
-            @Override public boolean isFinished() { return in.available() == 0; }
-            @Override public boolean isReady() { return true; }
+            @Override public int read() {
+                return in.read();
+            }
+            @Override public int read(byte[] b, int off, int len) {
+                return in.read(b, off, len);
+            }
+            @Override public boolean isFinished() {
+                return in.available() == 0;
+            }
+            @Override public boolean isReady() {
+                return true;
+            }
             @Override public void setReadListener(ReadListener listener) { }
         });
 

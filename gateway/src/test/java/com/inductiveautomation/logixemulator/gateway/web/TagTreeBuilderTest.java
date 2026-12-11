@@ -1,11 +1,11 @@
 package com.inductiveautomation.logixemulator.gateway.web;
 
+import org.junit.jupiter.api.Test;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import org.junit.jupiter.api.*;
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Tests for TagTreeBuilder — covers tree construction, pagination,
@@ -55,14 +55,20 @@ class TagTreeBuilderTest {
 
     private JsonObject plcData(JsonArray globalTags, JsonArray programs) {
         JsonObject data = new JsonObject();
-        if (globalTags != null) data.add("global_tags", globalTags);
-        if (programs != null)   data.add("programs", programs);
+        if (globalTags != null) {
+            data.add("global_tags", globalTags);
+        }
+        if (programs != null) {
+            data.add("programs", programs);
+        }
         return data;
     }
 
     private JsonArray arr(JsonObject... items) {
         JsonArray a = new JsonArray();
-        for (JsonObject item : items) a.add(item);
+        for (JsonObject item : items) {
+            a.add(item);
+        }
         return a;
     }
 
@@ -623,8 +629,12 @@ class TagTreeBuilderTest {
         boolean hasPrograms = false;
         for (int i = 0; i < rootChildren.length(); i++) {
             String name = rootChildren.getJSONObject(i).getString("name");
-            if ("Controller:Global".equals(name)) hasControllerGlobal = true;
-            if ("Programs".equals(name)) hasPrograms = true;
+            if ("Controller:Global".equals(name)) {
+                hasControllerGlobal = true;
+            }
+            if ("Programs".equals(name)) {
+                hasPrograms = true;
+            }
         }
         assertThat(hasControllerGlobal).isTrue();
         assertThat(hasPrograms).isTrue();

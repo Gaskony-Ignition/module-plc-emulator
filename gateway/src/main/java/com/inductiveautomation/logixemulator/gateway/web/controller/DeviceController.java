@@ -70,13 +70,21 @@ public class DeviceController {
     // -------------------------------------------------------------------------
 
     public JSONObject handleFileUpload(RequestContext ctx, HttpServletResponse resp) throws JSONException {
-        try { if (!GatewayAuthHelper.requireAdminRole(ctx, resp)) return null; }
-        catch (Exception e) { resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR); return null; }
+        try {
+            if (!GatewayAuthHelper.requireAdminRole(ctx, resp)) {
+                return null;
+            }
+        } catch (Exception e) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return null;
+        }
 
         JSONObject result = new JSONObject();
 
         try {
-            if (!GatewayAuthHelper.requireCSRFToken(ctx, resp)) return null;
+            if (!GatewayAuthHelper.requireCSRFToken(ctx, resp)) {
+                return null;
+            }
         } catch (Exception e) {
             resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
             return result.put("success", false).put("error", "CSRF validation failed");
@@ -122,7 +130,9 @@ public class DeviceController {
             String deviceName = ctx.getRequest().getParameter("device");
             if (deviceName != null && !deviceName.trim().isEmpty()) {
                 JSONObject nameError = validateDeviceName(deviceName, resp);
-                if (nameError != null) return nameError;
+                if (nameError != null) {
+                    return nameError;
+                }
                 return processDeviceUpload(resp, result, deviceName, fileContent, filename);
             }
 
@@ -269,8 +279,14 @@ public class DeviceController {
     }
 
     public JSONObject handleListDevices(RequestContext ctx, HttpServletResponse resp) throws JSONException {
-        try { if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) return null; }
-        catch (Exception e) { resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR); return null; }
+        try {
+            if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) {
+                return null;
+            }
+        } catch (Exception e) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return null;
+        }
 
         JSONObject result = new JSONObject();
         JSONArray devices = new JSONArray();
@@ -291,14 +307,22 @@ public class DeviceController {
     }
 
     public JSONObject handleDeviceStatus(RequestContext ctx, HttpServletResponse resp) throws JSONException {
-        try { if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) return null; }
-        catch (Exception e) { resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR); return null; }
+        try {
+            if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) {
+                return null;
+            }
+        } catch (Exception e) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return null;
+        }
 
         JSONObject result = new JSONObject();
         String deviceName = ctx.getParameter("name");
 
         JSONObject nameError = validateDeviceName(deviceName, resp);
-        if (nameError != null) return nameError;
+        if (nameError != null) {
+            return nameError;
+        }
 
         Optional<LogixEmulatorDevice> deviceOpt = deviceManager.findDeviceByName(deviceName);
         if (deviceOpt.isEmpty()) {
@@ -328,22 +352,39 @@ public class DeviceController {
     }
 
     public JSONObject handleDeleteFile(RequestContext ctx, HttpServletResponse resp) throws JSONException {
-        try { if (!GatewayAuthHelper.requireAdminRole(ctx, resp)) return null; }
-        catch (Exception e) { resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR); return null; }
+        try {
+            if (!GatewayAuthHelper.requireAdminRole(ctx, resp)) {
+                return null;
+            }
+        } catch (Exception e) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return null;
+        }
 
         JSONObject result = new JSONObject();
 
-        try { if (!GatewayAuthHelper.requireCSRFToken(ctx, resp)) return null; }
-        catch (Exception e) { resp.setStatus(HttpServletResponse.SC_FORBIDDEN); return result.put("success", false).put("error", "CSRF validation failed"); }
+        try {
+            if (!GatewayAuthHelper.requireCSRFToken(ctx, resp)) {
+                return null;
+            }
+        } catch (Exception e) {
+            resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return result.put("success", false).put("error", "CSRF validation failed");
+        }
 
         RateLimiter.RateLimitResult writeRate = writeRateLimiter.checkRequest(
             GatewayAuthHelper.getUsername(ctx), GatewayAuthHelper.getClientIP(ctx));
-        if (!writeRate.isAllowed()) { resp.setStatus(429); return result.put("success", false).put("error", "Rate limit exceeded"); }
+        if (!writeRate.isAllowed()) {
+            resp.setStatus(429);
+            return result.put("success", false).put("error", "Rate limit exceeded");
+        }
 
         String deviceName = ctx.getParameter("name");
 
         JSONObject nameError = validateDeviceName(deviceName, resp);
-        if (nameError != null) return nameError;
+        if (nameError != null) {
+            return nameError;
+        }
 
         Optional<LogixEmulatorDevice> deviceOpt = deviceManager.findDeviceByName(deviceName);
         if (deviceOpt.isEmpty()) {

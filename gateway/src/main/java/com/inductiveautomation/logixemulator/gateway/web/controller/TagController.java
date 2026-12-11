@@ -61,14 +61,22 @@ public class TagController {
      * Query parameters: path, depth, offset, limit, flat
      */
     public JSONObject handleGetTags(RequestContext ctx, HttpServletResponse resp) throws JSONException {
-        try { if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) return null; }
-        catch (Exception e) { resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR); return null; }
+        try {
+            if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) {
+                return null;
+            }
+        } catch (Exception e) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return null;
+        }
 
         JSONObject result = new JSONObject();
         String deviceName = ctx.getParameter("name");
 
         JSONObject nameError = validateDeviceName(deviceName, resp);
-        if (nameError != null) return nameError;
+        if (nameError != null) {
+            return nameError;
+        }
 
         Optional<LogixEmulatorDevice> deviceOpt = deviceManager.findDeviceByName(deviceName);
         if (deviceOpt.isEmpty()) {
@@ -143,15 +151,23 @@ public class TagController {
      * Query parameters: path (required), offset, limit
      */
     public JSONObject handleGetTagChildren(RequestContext ctx, HttpServletResponse resp) throws JSONException {
-        try { if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) return null; }
-        catch (Exception e) { resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR); return null; }
+        try {
+            if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) {
+                return null;
+            }
+        } catch (Exception e) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return null;
+        }
 
         JSONObject result = new JSONObject();
         String deviceName = ctx.getParameter("name");
         String parentPath = ctx.getRequest().getParameter("path");
 
         JSONObject nameError = validateDeviceName(deviceName, resp);
-        if (nameError != null) return nameError;
+        if (nameError != null) {
+            return nameError;
+        }
 
         if (parentPath == null) {
             resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -206,19 +222,30 @@ public class TagController {
      * Returns current real-time values for all tags.
      */
     public JSONObject handleGetLiveTags(RequestContext ctx, HttpServletResponse resp) throws JSONException {
-        try { if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) return null; }
-        catch (Exception e) { resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR); return null; }
+        try {
+            if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) {
+                return null;
+            }
+        } catch (Exception e) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return null;
+        }
 
         JSONObject result = new JSONObject();
 
         RateLimiter.RateLimitResult readRate = readRateLimiter.checkRequest(
             GatewayAuthHelper.getUsername(ctx), GatewayAuthHelper.getClientIP(ctx));
-        if (!readRate.isAllowed()) { resp.setStatus(429); return result.put("success", false).put("error", "Rate limit exceeded"); }
+        if (!readRate.isAllowed()) {
+            resp.setStatus(429);
+            return result.put("success", false).put("error", "Rate limit exceeded");
+        }
 
         String deviceName = ctx.getParameter("name");
 
         JSONObject nameError = validateDeviceName(deviceName, resp);
-        if (nameError != null) return nameError;
+        if (nameError != null) {
+            return nameError;
+        }
 
         Optional<LogixEmulatorDevice> deviceOpt = deviceManager.findDeviceByName(deviceName);
         if (deviceOpt.isEmpty()) {

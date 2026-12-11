@@ -56,7 +56,9 @@ public class SimulationController {
      * </ul>
      */
     String convertToNodeIdPath(String tagPath) {
-        if (tagPath == null) return null;
+        if (tagPath == null) {
+            return null;
+        }
 
         String controllerFolder = policy.controllerBrowseFolder();
         String programsFolder = policy.programsBrowseFolder();
@@ -130,22 +132,39 @@ public class SimulationController {
      * Request body: { "tagPath": "Controller:Global/MyTag", "value": "123" }
      */
     public JSONObject handleWriteTag(RequestContext ctx, HttpServletResponse resp) throws JSONException {
-        try { if (!GatewayAuthHelper.requireAdminRole(ctx, resp)) return null; }
-        catch (Exception e) { resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR); return null; }
+        try {
+            if (!GatewayAuthHelper.requireAdminRole(ctx, resp)) {
+                return null;
+            }
+        } catch (Exception e) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return null;
+        }
 
         JSONObject result = new JSONObject();
 
-        try { if (!GatewayAuthHelper.requireCSRFToken(ctx, resp)) return null; }
-        catch (Exception e) { resp.setStatus(HttpServletResponse.SC_FORBIDDEN); return result.put("success", false).put("error", "CSRF validation failed"); }
+        try {
+            if (!GatewayAuthHelper.requireCSRFToken(ctx, resp)) {
+                return null;
+            }
+        } catch (Exception e) {
+            resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return result.put("success", false).put("error", "CSRF validation failed");
+        }
 
         RateLimiter.RateLimitResult writeRate = writeRateLimiter.checkRequest(
             GatewayAuthHelper.getUsername(ctx), GatewayAuthHelper.getClientIP(ctx));
-        if (!writeRate.isAllowed()) { resp.setStatus(429); return result.put("success", false).put("error", "Rate limit exceeded"); }
+        if (!writeRate.isAllowed()) {
+            resp.setStatus(429);
+            return result.put("success", false).put("error", "Rate limit exceeded");
+        }
 
         String deviceName = ctx.getParameter("name");
 
         JSONObject nameError = validateDeviceName(deviceName, resp);
-        if (nameError != null) return nameError;
+        if (nameError != null) {
+            return nameError;
+        }
 
         Optional<LogixEmulatorDevice> deviceOpt = deviceManager.findDeviceByName(deviceName);
         if (deviceOpt.isEmpty()) {
@@ -210,22 +229,39 @@ public class SimulationController {
      * Request body: { "tagPath": "Controller:Global/MyTag", "enabled": true, "pattern": "sine" }
      */
     public JSONObject handleToggleTagSimulation(RequestContext ctx, HttpServletResponse resp) throws JSONException {
-        try { if (!GatewayAuthHelper.requireAdminRole(ctx, resp)) return null; }
-        catch (Exception e) { resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR); return null; }
+        try {
+            if (!GatewayAuthHelper.requireAdminRole(ctx, resp)) {
+                return null;
+            }
+        } catch (Exception e) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return null;
+        }
 
         JSONObject result = new JSONObject();
 
-        try { if (!GatewayAuthHelper.requireCSRFToken(ctx, resp)) return null; }
-        catch (Exception e) { resp.setStatus(HttpServletResponse.SC_FORBIDDEN); return result.put("success", false).put("error", "CSRF validation failed"); }
+        try {
+            if (!GatewayAuthHelper.requireCSRFToken(ctx, resp)) {
+                return null;
+            }
+        } catch (Exception e) {
+            resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return result.put("success", false).put("error", "CSRF validation failed");
+        }
 
         RateLimiter.RateLimitResult writeRate = writeRateLimiter.checkRequest(
             GatewayAuthHelper.getUsername(ctx), GatewayAuthHelper.getClientIP(ctx));
-        if (!writeRate.isAllowed()) { resp.setStatus(429); return result.put("success", false).put("error", "Rate limit exceeded"); }
+        if (!writeRate.isAllowed()) {
+            resp.setStatus(429);
+            return result.put("success", false).put("error", "Rate limit exceeded");
+        }
 
         String deviceName = ctx.getParameter("name");
 
         JSONObject nameError = validateDeviceName(deviceName, resp);
-        if (nameError != null) return nameError;
+        if (nameError != null) {
+            return nameError;
+        }
 
         Optional<LogixEmulatorDevice> deviceOpt = deviceManager.findDeviceByName(deviceName);
         if (deviceOpt.isEmpty()) {
@@ -316,14 +352,22 @@ public class SimulationController {
      * Get list of all tags that have simulation enabled for a device.
      */
     public JSONObject handleGetSimulatedTags(RequestContext ctx, HttpServletResponse resp) throws JSONException {
-        try { if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) return null; }
-        catch (Exception e) { resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR); return null; }
+        try {
+            if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) {
+                return null;
+            }
+        } catch (Exception e) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return null;
+        }
 
         JSONObject result = new JSONObject();
         String deviceName = ctx.getParameter("name");
 
         JSONObject nameError = validateDeviceName(deviceName, resp);
-        if (nameError != null) return nameError;
+        if (nameError != null) {
+            return nameError;
+        }
 
         Optional<LogixEmulatorDevice> deviceOpt = deviceManager.findDeviceByName(deviceName);
         if (deviceOpt.isEmpty()) {
@@ -353,22 +397,39 @@ public class SimulationController {
      * Request body: { "scope": "Controller:Global", "enabled": true }
      */
     public JSONObject handleBulkSimulationByScope(RequestContext ctx, HttpServletResponse resp) throws JSONException {
-        try { if (!GatewayAuthHelper.requireAdminRole(ctx, resp)) return null; }
-        catch (Exception e) { resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR); return null; }
+        try {
+            if (!GatewayAuthHelper.requireAdminRole(ctx, resp)) {
+                return null;
+            }
+        } catch (Exception e) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return null;
+        }
 
         JSONObject result = new JSONObject();
 
-        try { if (!GatewayAuthHelper.requireCSRFToken(ctx, resp)) return null; }
-        catch (Exception e) { resp.setStatus(HttpServletResponse.SC_FORBIDDEN); return result.put("success", false).put("error", "CSRF validation failed"); }
+        try {
+            if (!GatewayAuthHelper.requireCSRFToken(ctx, resp)) {
+                return null;
+            }
+        } catch (Exception e) {
+            resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return result.put("success", false).put("error", "CSRF validation failed");
+        }
 
         RateLimiter.RateLimitResult writeRate = writeRateLimiter.checkRequest(
             GatewayAuthHelper.getUsername(ctx), GatewayAuthHelper.getClientIP(ctx));
-        if (!writeRate.isAllowed()) { resp.setStatus(429); return result.put("success", false).put("error", "Rate limit exceeded"); }
+        if (!writeRate.isAllowed()) {
+            resp.setStatus(429);
+            return result.put("success", false).put("error", "Rate limit exceeded");
+        }
 
         String deviceName = ctx.getParameter("name");
 
         JSONObject nameError = validateDeviceName(deviceName, resp);
-        if (nameError != null) return nameError;
+        if (nameError != null) {
+            return nameError;
+        }
 
         Optional<LogixEmulatorDevice> deviceOpt = deviceManager.findDeviceByName(deviceName);
         if (deviceOpt.isEmpty()) {
@@ -430,22 +491,39 @@ public class SimulationController {
      * Request body: { "enabled": true }
      */
     public JSONObject handleBulkSimulationAll(RequestContext ctx, HttpServletResponse resp) throws JSONException {
-        try { if (!GatewayAuthHelper.requireAdminRole(ctx, resp)) return null; }
-        catch (Exception e) { resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR); return null; }
+        try {
+            if (!GatewayAuthHelper.requireAdminRole(ctx, resp)) {
+                return null;
+            }
+        } catch (Exception e) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return null;
+        }
 
         JSONObject result = new JSONObject();
 
-        try { if (!GatewayAuthHelper.requireCSRFToken(ctx, resp)) return null; }
-        catch (Exception e) { resp.setStatus(HttpServletResponse.SC_FORBIDDEN); return result.put("success", false).put("error", "CSRF validation failed"); }
+        try {
+            if (!GatewayAuthHelper.requireCSRFToken(ctx, resp)) {
+                return null;
+            }
+        } catch (Exception e) {
+            resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return result.put("success", false).put("error", "CSRF validation failed");
+        }
 
         RateLimiter.RateLimitResult writeRate = writeRateLimiter.checkRequest(
             GatewayAuthHelper.getUsername(ctx), GatewayAuthHelper.getClientIP(ctx));
-        if (!writeRate.isAllowed()) { resp.setStatus(429); return result.put("success", false).put("error", "Rate limit exceeded"); }
+        if (!writeRate.isAllowed()) {
+            resp.setStatus(429);
+            return result.put("success", false).put("error", "Rate limit exceeded");
+        }
 
         String deviceName = ctx.getParameter("name");
 
         JSONObject nameError = validateDeviceName(deviceName, resp);
-        if (nameError != null) return nameError;
+        if (nameError != null) {
+            return nameError;
+        }
 
         Optional<LogixEmulatorDevice> deviceOpt = deviceManager.findDeviceByName(deviceName);
         if (deviceOpt.isEmpty()) {

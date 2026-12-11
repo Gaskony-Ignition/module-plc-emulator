@@ -211,11 +211,21 @@ public class RateLimiter {
             this.resetTimeMs = resetTimeMs;
         }
 
-        public boolean isAllowed() { return allowed; }
-        public String getLimitType() { return limitType; }
-        public int getLimit() { return limit; }
-        public int getRemaining() { return remaining; }
-        public long getResetTimeMs() { return resetTimeMs; }
+        public boolean isAllowed() {
+            return allowed;
+        }
+        public String getLimitType() {
+            return limitType;
+        }
+        public int getLimit() {
+            return limit;
+        }
+        public int getRemaining() {
+            return remaining;
+        }
+        public long getResetTimeMs() {
+            return resetTimeMs;
+        }
     }
 
     /**
@@ -232,9 +242,15 @@ public class RateLimiter {
             this.resetTimeMs = resetTimeMs;
         }
 
-        public int getRequestCount() { return requestCount; }
-        public int getRemaining() { return remaining; }
-        public long getResetTimeMs() { return resetTimeMs; }
+        public int getRequestCount() {
+            return requestCount;
+        }
+        public int getRemaining() {
+            return remaining;
+        }
+        public long getResetTimeMs() {
+            return resetTimeMs;
+        }
     }
 
     /**

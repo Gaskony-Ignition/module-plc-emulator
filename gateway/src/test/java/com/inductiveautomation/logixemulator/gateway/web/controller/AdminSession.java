@@ -10,7 +10,10 @@ import org.mockito.quality.Strictness;
 
 import java.util.Optional;
 
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.withSettings;
 
 /**
  * Makes the Gateway web-session lookup answer "signed in as an Administrator" for one request

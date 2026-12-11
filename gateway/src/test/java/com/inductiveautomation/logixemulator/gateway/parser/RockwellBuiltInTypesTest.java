@@ -6,7 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import java.util.List;
 import java.util.Map;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Unit tests for RockwellBuiltInTypes.

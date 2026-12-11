@@ -62,18 +62,29 @@ public class VersionController {
      * (if any) flagged. Read endpoint — subject to the read rate limiter.
      */
     public JSONObject handleListVersions(RequestContext ctx, HttpServletResponse resp) throws JSONException {
-        try { if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) return null; }
-        catch (Exception e) { resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR); return null; }
+        try {
+            if (!GatewayAuthHelper.requireAuthentication(ctx, resp)) {
+                return null;
+            }
+        } catch (Exception e) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return null;
+        }
 
         JSONObject result = new JSONObject();
 
         RateLimiter.RateLimitResult readRate = readRateLimiter.checkRequest(
             GatewayAuthHelper.getUsername(ctx), GatewayAuthHelper.getClientIP(ctx));
-        if (!readRate.isAllowed()) { resp.setStatus(429); return result.put("success", false).put("error", "Rate limit exceeded"); }
+        if (!readRate.isAllowed()) {
+            resp.setStatus(429);
+            return result.put("success", false).put("error", "Rate limit exceeded");
+        }
 
         String deviceName = ctx.getParameter("name");
         JSONObject nameError = validateDeviceName(deviceName, resp);
-        if (nameError != null) return nameError;
+        if (nameError != null) {
+            return nameError;
+        }
 
         Optional<LogixEmulatorDevice> deviceOpt = deviceManager.findDeviceByName(deviceName);
         if (deviceOpt.isEmpty()) {
@@ -122,21 +133,38 @@ public class VersionController {
      * <p>Request body: {@code { "filename": "<version filename from handleListVersions>" } }</p>
      */
     public JSONObject handleRevertVersion(RequestContext ctx, HttpServletResponse resp) throws JSONException {
-        try { if (!GatewayAuthHelper.requireAdminRole(ctx, resp)) return null; }
-        catch (Exception e) { resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR); return null; }
+        try {
+            if (!GatewayAuthHelper.requireAdminRole(ctx, resp)) {
+                return null;
+            }
+        } catch (Exception e) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return null;
+        }
 
         JSONObject result = new JSONObject();
 
-        try { if (!GatewayAuthHelper.requireCSRFToken(ctx, resp)) return null; }
-        catch (Exception e) { resp.setStatus(HttpServletResponse.SC_FORBIDDEN); return result.put("success", false).put("error", "CSRF validation failed"); }
+        try {
+            if (!GatewayAuthHelper.requireCSRFToken(ctx, resp)) {
+                return null;
+            }
+        } catch (Exception e) {
+            resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return result.put("success", false).put("error", "CSRF validation failed");
+        }
 
         RateLimiter.RateLimitResult writeRate = writeRateLimiter.checkRequest(
             GatewayAuthHelper.getUsername(ctx), GatewayAuthHelper.getClientIP(ctx));
-        if (!writeRate.isAllowed()) { resp.setStatus(429); return result.put("success", false).put("error", "Rate limit exceeded"); }
+        if (!writeRate.isAllowed()) {
+            resp.setStatus(429);
+            return result.put("success", false).put("error", "Rate limit exceeded");
+        }
 
         String deviceName = ctx.getParameter("name");
         JSONObject nameError = validateDeviceName(deviceName, resp);
-        if (nameError != null) return nameError;
+        if (nameError != null) {
+            return nameError;
+        }
 
         Optional<LogixEmulatorDevice> deviceOpt = deviceManager.findDeviceByName(deviceName);
         if (deviceOpt.isEmpty()) {

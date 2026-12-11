@@ -319,7 +319,7 @@ class FilePreparationTest {
     @Test
     @DisplayName("findExistingFileForDevice() recognises every supported extension")
     void allExtensionsRecognised() throws Exception {
-        for (String ext : new String[] { ".L5K", ".l5k", ".json", ".csv" }) {
+        for (String ext : new String[] {".L5K", ".l5k", ".json", ".csv"}) {
             // Each iteration creates a single-file directory in a sub-folder.
             Path subdir = tempDir.resolve(ext.substring(1));
             Files.createDirectories(subdir);
