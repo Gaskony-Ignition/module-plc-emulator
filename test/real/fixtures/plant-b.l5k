@@ -1,0 +1,23 @@
+(* Small plant export for the real-gateway suite. Invented names only. *)
+
+IE_VER := 2.11;
+
+CONTROLLER PlantCtl (ProcessorType := "1756-L83E")
+	TAG
+		Level_PV : REAL (RADIX := Float) := 12.5;
+		Pump_Run : BOOL (RADIX := Decimal) := 0;
+		Batch_Count : DINT (RADIX := Decimal) := 7;
+		Setpoint : REAL (RADIX := Float) := 50.0;
+		Reloaded_Tag : DINT (RADIX := Decimal) := 42;
+		Sim_Ramp : DINT (RADIX := Decimal) := 0;
+		Sim_Sine : REAL (RADIX := Float) := 0.0;
+		RO_Count : DINT (RADIX := Decimal, ExternalAccess := Read Only) := 5;
+	END_TAG
+
+	PROGRAM MainProgram (MAIN := 1)
+		TAG
+			LocalCount : DINT (RADIX := Decimal) := 100;
+			LocalFlag : BOOL (RADIX := Decimal) := 0;
+		END_TAG
+	END_PROGRAM
+END_CONTROLLER

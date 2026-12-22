@@ -1,0 +1,7 @@
+{
+  "controller": "PlantJson",
+  "tags": [
+    {"name": "Json_Level", "type": "REAL", "scope": "Controller:Global"},
+    {"name": "Json_Count", "type": "DINT", "scope": "Controller:Global"}
+  ]
+}
