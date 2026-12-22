@@ -75,3 +75,8 @@ sign.props
 *:Zone.Identifier
 *Zone.Identifier*
 *.Zone.Identifier
+
+# Eclipse IDE metadata
+.project
+.classpath
+.settings/
