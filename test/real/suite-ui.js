@@ -118,7 +118,7 @@ module.exports = async function ui(C) {
     await goto('Devices');
     await dmSelect().selectOption(n);
     // the panel still shows the previous device until this one's status has loaded: wait for its name, and for the loading text to go
-    await view.locator('.dm-device-info').filter({ hasText: new RegExp(`Device\\s*${n}\\b`) }).waitFor();
+    await view.locator('.dm-device-info').filter({ hasText: new RegExp(`Device\\s*${n}\\s*Status`) }).waitFor();
     await view.getByText('Loading device info').waitFor({ state: 'detached' });
     await view.getByText('Current File').waitFor();
   };
@@ -367,6 +367,7 @@ module.exports = async function ui(C) {
     await pg.getByLabel('Search tags').fill('T_STR');
     await rowOf('T_STR').waitFor();
     const type = await rowOf('T_STR').locator('.tbv-type').innerText();
+    await until(async () => (await view.locator('.tbv-tree-body .tbv-name-text').count()) === 1, 10000, 200); // the search is debounced
     const rows = await view.locator('.tbv-tree-body .tbv-name-text').allInnerTexts();
     await rowOf('T_STR').getByTitle('Write value').click();
     const dlg = pg.getByRole('dialog');

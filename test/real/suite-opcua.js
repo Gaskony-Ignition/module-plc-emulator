@@ -113,7 +113,9 @@ module.exports = async function opcua(C) {
     const w = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/T_STR', value: 'hello' });
     const r = await K.opc(C, async (o) => ({ len: await o.read(K.node(TYP, 'T_STR.LEN')), d: await Promise.all([0, 1, 4, 5].map((i) => o.read(K.node(TYP, `T_STR.DATA[${i}]`)))), s: await o.read(K.node(TYP, 'T_STR')) }));
     const long = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/T_STR', value: 'x'.repeat(200) });
-    return pass(w.status === 200 && r.len.value === 5 && r.d.map((x) => x.value).join() === '104,101,111,0' && r.s.value === 'hello' && long.status === 400 && /holds at most 82/.test(long.json.error),
+    const wide = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/T_STR', value: 'price €5' });
+    const kept = (await K.opc(C, (o) => o.read(K.node(TYP, 'T_STR')))).value;
+    return pass(w.status === 200 && r.len.value === 5 && r.d.map((x) => x.value).join() === '104,101,111,0' && r.s.value === 'hello' && long.status === 400 && /holds at most 82/.test(long.json.error) && wide.status === 400 && /U\+20AC/.test(wide.json.error) && kept === 'hello',
       JSON.stringify({ w: w.status, len: r.len.value, d: r.d.map((x) => x.value), s: r.s.value, long: long.json }));
   });
 
