@@ -26,9 +26,13 @@ if any check failed. `ONLY=rest,opcua npm test` runs some phases (`rest`, `opcua
 `KEEP_GATEWAY=1` leaves the gateway up afterwards on `localhost:8088` (OPC UA on 62541) for a look.
 Ports can be changed with `GATEWAY_PORT` and `OPCUA_PORT`.
 
-To run it on Ignition 2027, set `IGNITION_IMAGE=inductiveautomation/ignition:2027.2.0-beta4`; the same files and
-the same `.modl` run on both. After the install the harness asks the gateway's Modules page for the module's state
-and stops unless it is Running/Active. `GATEWAY_PASSWORD` fixes the admin password for a development run with
+Two files per release: `./gradlew build` leaves the 8.3 file (`LogixPLCEmulator-<version>.unsigned.modl`) and
+`./gradlew build -Ptarget2027` the 2027 file (`LogixPLCEmulator-<version>-ignition2027.unsigned.modl`, required
+version 2027.2.0). Build both before a run: the harness installs the 2027 file when `IGNITION_IMAGE` is a 2027 image
+(`IGNITION_IMAGE=inductiveautomation/ignition:2027.2.0-beta4 npm test`) and the 8.3 file otherwise. After the install
+it asks the gateway's Modules page for the module's state and stops unless it is Running/Active.
+`node refusal.js` (with the same `IGNITION_IMAGE`) installs the *other* version's file and prints what the gateway
+says; it exits 1 if the module runs. `GATEWAY_PASSWORD` fixes the admin password for a development run with
 `KEEP_GATEWAY=1` (otherwise it is random and never written down).
 
 The suite creates five extra Administrator users and one Operator user on the throwaway gateway: the

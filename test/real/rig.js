@@ -37,10 +37,19 @@ const docker = (...a) => sh('docker', a);
 const exec = (cmd, { root = false, input } = {}) =>
   sh('docker', ['exec', '-i', ...(root ? ['-u', '0'] : []), NAME, 'sh', '-c', cmd], { input: input || '' }).trim();
 
-function findModl() {
+// Two files per release: LogixPLCEmulator-<v>.unsigned.modl (8.3) and LogixPLCEmulator-<v>-ignition2027.unsigned.modl
+// (build with ./gradlew build -Ptarget2027). A 2027 image gets the 2027 file, anything else the 8.3 file.
+// WRONG_FILE=1 swaps them, for the refusal check (refusal.js). MODL=<path> names a file outright.
+const is2027 = (image) => /:2027|:2028/.test(image);
+function findModl(image = IMAGE, wrong = false) {
+  if (process.env.MODL) return process.env.MODL;
+  const want2027 = is2027(image) !== wrong;
   const dir = path.join(REPO, 'build');
-  const found = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^LogixPLCEmulator-.*\.unsigned\.modl$/.test(f)) : [];
-  if (found.length !== 1) throw new Error(`expected one LogixPLCEmulator-*.unsigned.modl in build/ (run ./gradlew build), found ${found.length}`);
+  const all = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^LogixPLCEmulator-.*\.unsigned\.modl$/.test(f)) : [];
+  const found = all.filter((f) => f.includes('-ignition2027') === want2027);
+  if (found.length !== 1) {
+    throw new Error(`expected one ${want2027 ? 'LogixPLCEmulator-*-ignition2027.unsigned.modl (./gradlew build -Ptarget2027)' : 'LogixPLCEmulator-*.unsigned.modl (./gradlew build)'} in build/, found ${found.length}`);
+  }
   return path.join(dir, found[0]);
 }
 
@@ -97,7 +106,7 @@ async function reportModule(url, password) {
 
 // Brings a gateway up with the module installed, runs fn({url, opcUrl, password, exec}), removes it.
 // KEEP_GATEWAY=1 leaves it running afterwards (development only).
-async function withGateway(fn) {
+async function withGateway(fn, { wrong = false } = {}) {
   const HTTP_PORT = process.env.GATEWAY_PORT || await freePort();
   const OPC_PORT = process.env.OPCUA_PORT || await freePort();
   const url = `http://localhost:${HTTP_PORT}`;
@@ -110,7 +119,7 @@ async function withGateway(fn) {
   try {
     await until(url, (s) => s.state === 'RUNNING', 'RUNNING after first start');
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'logix-e2e-'));
-    docker('cp', findModl(), `${NAME}:${HOME}/user-lib/modules/LogixPLCEmulator-unsigned.modl`);
+    docker('cp', findModl(IMAGE, wrong), `${NAME}:${HOME}/user-lib/modules/LogixPLCEmulator-unsigned.modl`);
     docker('cp', `${NAME}:${HOME}/data/modules.json`, path.join(tmp, 'modules.json'));
     const mj = JSON.parse(fs.readFileSync(path.join(tmp, 'modules.json'), 'utf8'));
     mj[MODULE_ID] = { filename: `${HOME}/user-lib/modules/LogixPLCEmulator-unsigned.modl`, onStartup: 'enabled' };
@@ -129,6 +138,13 @@ async function withGateway(fn) {
     docker('cp', path.join(tmp, 'server.json'), `${NAME}:${sc}`);
     docker('exec', '-u', '0', NAME, 'chown', '-R', 'ignition:ignition', `${HOME}/user-lib/modules`, `${HOME}/data/modules.json`, `${HOME}/data/config`);
     docker('restart', NAME);
+    if (wrong) {
+      // the wrong file: the gateway may ask to trust it or refuse it first; either way just report what it did
+      await until(url, (s) => s.state === 'RUNNING', 'RUNNING after the wrong file was installed');
+      if ((await status(url)).details === 'COMMISSIONING') { await commission(url); await until(url, (s) => s.state === 'RUNNING' && !s.details, 'RUNNING after trusting'); }
+      await new Promise((r) => setTimeout(r, 8000));
+      return await fn({ url, password, exec });
+    }
     await until(url, (s) => s.details === 'COMMISSIONING', 'commissioning screen for the unsigned module');
     await commission(url);
     await until(url, (s) => s.state === 'RUNNING' && !s.details, 'RUNNING with the module');
@@ -139,4 +155,4 @@ async function withGateway(fn) {
     if (!process.env.KEEP_GATEWAY) sh('docker', ['rm', '-f', NAME], { allowFail: true });
   }
 }
-module.exports = { withGateway, commission, exec, docker, sh, until, status, REPO, NAME, HOME, MODULE_ID };
+module.exports = { findModl, is2027, withGateway, commission, exec, docker, sh, until, status, REPO, NAME, HOME, MODULE_ID };

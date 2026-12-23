@@ -46,6 +46,10 @@ device is swapped for the real one. If you need the PLC's *behaviour*, use a PLC
 ## How to use it
 
 1. **Install.** Gateway Config → Platform → Modules → *Install or Upgrade a Module*, and pick the `.modl`.
+   Each release has two files: `LogixPLCEmulator-<version>.modl` for Ignition 8.3 and
+   `LogixPLCEmulator-<version>-ignition2027.modl` for Ignition 2027 (same code). Use the one for your gateway;
+   a gateway refuses the other one (the module shows *Faulted*, and the log says it "requires Ignition … and is
+   not compatible"). To build them: `./gradlew build` makes the 8.3 file, `./gradlew build -Ptarget2027` the 2027 file.
    (An unsigned build also needs the gateway started with `-Dignition.allowunsignedmodules=true`
    and its certificate trusted on the commissioning page.)
 2. **Create a device.** Connections → Devices → Connections → *Create Device Connection* →

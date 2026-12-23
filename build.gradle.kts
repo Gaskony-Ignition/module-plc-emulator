@@ -21,13 +21,18 @@ allprojects {
     group = "com.gaskony"
 }
 
+val target2027 = providers.gradleProperty("target2027").isPresent
+
 ignitionModule {
-    fileName.set("LogixPLCEmulator-${project.version}")
+    // Two files per release. The default build is the 8.3 file, as always. -Ptarget2027 builds the file for
+    // Ignition 2027 (same code, same jars): the platform refuses a module whose required version is another
+    // major, so each gateway refuses the other's file and nobody installs the wrong one silently.
+    fileName.set("LogixPLCEmulator-${project.version}" + (if (target2027) "-ignition2027" else ""))
     name.set("Logix PLC Emulator")
     id.set("com.inductiveautomation.opcua.drivers.logixemulator")
     moduleVersion.set(project.version.toString())
     moduleDescription.set("Serves the tag structure of a Rockwell Logix L5K export (or a JSON or CSV tag list) over OPC UA with Logix-style addresses and simulated values. It does not run any PLC logic.")
-    requiredIgnitionVersion.set("8.3.0")
+    requiredIgnitionVersion.set(if (target2027) "2027.2.0" else "8.3.0")
     freeModule.set(true)
 
     projectScopes.putAll(mapOf(
@@ -87,26 +92,6 @@ subprojects {
         // Disable SpotBugs on test code — enforce only on production sources
         tasks.matching { it.name == "spotbugsTest" }.configureEach {
             enabled = false
-        }
-    }
-}
-
-// ── One .modl for Ignition 8.3 and 2027 ───────────────────────────────────────
-// The platform refuses a module whose requiredIgnitionVersion is a different major, so an 8.3.0 build
-// cannot load on 2027. The modl plugin only accepts numeric versions, so the generated module.xml is
-// rewritten to `dev` (the value that passes the gate on both) after the plugin writes it.
-// Override with -PrequiredIgnitionVersion=8.3.0 to build the old, 8.3-only gate.
-tasks.named("writeModuleXml") {
-    doLast {
-        val req = (findProperty("requiredIgnitionVersion") as? String) ?: "dev"
-        if (req != "8.3.0") {
-            val xml = layout.buildDirectory.dir("moduleContent").get().asFile.resolve("module.xml")
-            val text = xml.readText()
-            val patched = text.replace(
-                Regex("<requiredIgnitionVersion>[^<]*</requiredIgnitionVersion>"),
-                "<requiredIgnitionVersion>$req</requiredIgnitionVersion>")
-            check(patched != text || req == "8.3.0") { "module.xml has no requiredIgnitionVersion to patch" }
-            xml.writeText(patched)
         }
     }
 }

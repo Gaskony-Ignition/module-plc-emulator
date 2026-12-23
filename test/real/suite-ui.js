@@ -226,9 +226,10 @@ module.exports = async function ui(C) {
 
   await check('Devices: a device with no file has nothing to delete, and the empty-device list explains how to add one', async () => {
     await pickDevice('UiEmpty');
+    // the panel is empty, then says "Loading device info…", then shows the device: read it once it shows the device's Status row
+    // (a wait for the page, not a retry of the assertion)
+    await view.locator('.dm-device-info .dm-file-row', { hasText: /^Status/ }).waitFor({ timeout: 15000 });
     const disabled = await view.getByRole('button', { name: 'Delete PLC File' }).isDisabled();
-    // the panel first says "Loading device info…"; read it once it has the device's answer (a wait for the page, not a retry of the assertion)
-    await view.locator('.dm-device-info').filter({ hasNotText: /Loading device info/ }).waitFor({ timeout: 15000 });
     const info = await view.locator('.dm-device-info').innerText();
     return pass(disabled && /No file loaded/.test(info), info.replace(/\n/g, ' | '));
   });
