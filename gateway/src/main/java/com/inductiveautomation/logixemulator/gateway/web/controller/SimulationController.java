@@ -26,11 +26,17 @@ public class SimulationController {
 
     private final DeviceFileManager deviceManager;
     private final RateLimiter writeRateLimiter;
+    private final RateLimiter readRateLimiter;
 
     /** Vendor addressing policy — maps the browse-tree (slash) path clients send to canonical NodeIds. */
     private final AddressPolicy policy = new RockwellLogixPolicy();
 
     public SimulationController(DeviceFileManager deviceManager, RateLimiter writeRateLimiter) {
+        this(deviceManager, writeRateLimiter, new RateLimiter(Integer.MAX_VALUE, Integer.MAX_VALUE, java.util.concurrent.TimeUnit.HOURS.toMillis(1)));
+    }
+
+    public SimulationController(DeviceFileManager deviceManager, RateLimiter writeRateLimiter, RateLimiter readRateLimiter) {
+        this.readRateLimiter = readRateLimiter;
         this.deviceManager = deviceManager;
         this.writeRateLimiter = writeRateLimiter;
     }
@@ -125,11 +131,9 @@ public class SimulationController {
             return result.put("success", false).put("error", "CSRF validation failed");
         }
 
-        RateLimiter.RateLimitResult writeRate = writeRateLimiter.checkRequest(
-            GatewayAuthHelper.getUsername(ctx), GatewayAuthHelper.getClientIP(ctx));
-        if (!writeRate.isAllowed()) {
-            resp.setStatus(429);
-            return result.put("success", false).put("error", "Rate limit exceeded");
+        JSONObject limited = GatewayAuthHelper.rateLimited(writeRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
         }
 
         String deviceName = ctx.getParameter("name");
@@ -188,6 +192,11 @@ public class SimulationController {
                         .put("error", "Tag '" + tagPath + "' is read-only and cannot be written");
                 }
                 default -> {
+                    if (device.getAllTagValues().containsKey(opcuaPath + "[0]")) {
+                        resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                        return result.put("success", false)
+                            .put("error", "'" + tagPath + "' is an array. Write one element by its own path, such as '" + tagPath + "[0]'.");
+                    }
                     resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
                     return result.put("success", false)
                         .put("error", "Tag not found or write failed: " + tagPath);
@@ -226,11 +235,9 @@ public class SimulationController {
             return result.put("success", false).put("error", "CSRF validation failed");
         }
 
-        RateLimiter.RateLimitResult writeRate = writeRateLimiter.checkRequest(
-            GatewayAuthHelper.getUsername(ctx), GatewayAuthHelper.getClientIP(ctx));
-        if (!writeRate.isAllowed()) {
-            resp.setStatus(429);
-            return result.put("success", false).put("error", "Rate limit exceeded");
+        JSONObject limited = GatewayAuthHelper.rateLimited(writeRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
         }
 
         String deviceName = ctx.getParameter("name");
@@ -338,6 +345,11 @@ public class SimulationController {
             return null;
         }
 
+        JSONObject limited = GatewayAuthHelper.rateLimited(readRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
+        }
+
         JSONObject result = new JSONObject();
         String deviceName = ctx.getParameter("name");
 
@@ -395,11 +407,9 @@ public class SimulationController {
             return result.put("success", false).put("error", "CSRF validation failed");
         }
 
-        RateLimiter.RateLimitResult writeRate = writeRateLimiter.checkRequest(
-            GatewayAuthHelper.getUsername(ctx), GatewayAuthHelper.getClientIP(ctx));
-        if (!writeRate.isAllowed()) {
-            resp.setStatus(429);
-            return result.put("success", false).put("error", "Rate limit exceeded");
+        JSONObject limited = GatewayAuthHelper.rateLimited(writeRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
         }
 
         String deviceName = ctx.getParameter("name");
@@ -489,11 +499,9 @@ public class SimulationController {
             return result.put("success", false).put("error", "CSRF validation failed");
         }
 
-        RateLimiter.RateLimitResult writeRate = writeRateLimiter.checkRequest(
-            GatewayAuthHelper.getUsername(ctx), GatewayAuthHelper.getClientIP(ctx));
-        if (!writeRate.isAllowed()) {
-            resp.setStatus(429);
-            return result.put("success", false).put("error", "Rate limit exceeded");
+        JSONObject limited = GatewayAuthHelper.rateLimited(writeRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
         }
 
         String deviceName = ctx.getParameter("name");

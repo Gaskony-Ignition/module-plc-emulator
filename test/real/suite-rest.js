@@ -74,6 +74,29 @@ module.exports = async function rest(C) {
     JSON.stringify([bad.json, x.json, none.json, empty.json, nocsrf.json]));
   });
 
+  await check('An upload with a path in X-Filename is refused with 400 naming the rule, not a 500, and nothing is stored', async () => {
+    const before = K.lsStore().length;
+    const rs = [];
+    for (const n of ['../x.l5k', 'a/b.l5k', 'a\\b.l5k']) rs.push(await K.upload(admin, DEV, n, A));
+    return pass(rs.every((r) => r.status === 400 && /Invalid file name: it must not be empty, contain '\.\.'/.test(r.json.error)) && K.lsStore().length === before, JSON.stringify(rs.map((r) => [r.status, r.json.error])));
+  });
+
+  await check('The upload size cap counts bytes: a chunked body of 3-byte characters just over 1 MB is refused although it is under 1 MB of characters', async () => {
+    await K.createDevice(admin, 'ByteDev', { max: 1 });
+    const cookies = (await admin.ctx.cookies()).map((c) => `${c.name}=${c.value}`).join('; ');
+    const body = '€'.repeat(400000); // 400,000 characters, 1,200,000 bytes
+    const status = await new Promise((resolve, reject) => {
+      const u = new URL(C.url);
+      const req = require('node:http').request({ host: u.hostname, port: u.port, path: `${K.API}/upload?device=ByteDev`, method: 'POST',
+        headers: { cookie: cookies, 'X-Requested-With': 'XMLHttpRequest', 'X-Filename': 'big.csv', 'Content-Type': 'text/plain', 'Transfer-Encoding': 'chunked' } }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); });
+      req.on('error', reject);
+      for (let i = 0; i < body.length; i += 50000) req.write(body.slice(i, i + 50000));
+      req.end();
+    });
+    await K.dropDevice(admin, 'ByteDev');
+    return pass(status === 413, `status ${status}`);
+  });
+
   await check('Upload honours the device Max File Size (MB)', async () => {
     await K.createDevice(admin, 'TinyDev', { max: 1 });
     const r = await K.upload(admin, 'TinyDev', 'big.l5k', K.bigL5k(40000));
@@ -172,7 +195,7 @@ module.exports = async function rest(C) {
     const [bc, sp, pr] = await K.opc(C, async (o) => [await o.read(K.node(DEV, 'Batch_Count')), await o.read(K.node(DEV, 'Setpoint')), await o.read(K.node(DEV, 'Pump_Run'))]);
     await w('Batch_Count', { value: '7' });
     return pass([noType, lying, wrongKind, nan, inf, flag].every((r) => r.status === 400 && r.json.success === false)
-      && /'abc' is not a valid DINT value/.test(noType.json.error) && /NaN and infinity are refused/.test(nan.json.error) && /refused/.test(inf.json.error)
+      && /'abc' is not a valid DINT value\. Enter a whole number from -2147483648 to 2147483647\./.test(noType.json.error) && /NaN and infinity are refused/.test(nan.json.error) && /refused/.test(inf.json.error)
       && /true, false, 1 or 0/.test(flag.json.error) && ok.status === 200 && bc.value === 9 && bc.type === 'Int32' && sp.type === 'Float' && pr.type === 'Boolean' && pr.value === true, // true: set by the write check above, unchanged by the refused text
     JSON.stringify({ statuses: [noType, lying, wrongKind, nan, inf, flag, ok].map((r) => r.status), bc, sp, pr }));
   });
@@ -272,6 +295,22 @@ module.exports = async function rest(C) {
     const disk = K.lsStore(`versions/${DEV}`);
     return pass(one.length >= 3 && one.every((n) => n.startsWith(`${DEV}.one`)) && two.length === 2 && two.every((n) => n.startsWith(`${DEV}.two`))
       && disk.some((f) => f.startsWith(`${DEV}.one_`)), JSON.stringify({ one, two, disk }));
+  });
+
+  await check('Every read route shares one per-user read budget: after 36,000 reads the next call to each of /system/stats, /devices, /status, /tags, /tags/children, /tags/simulated, /tags/live and /versions is 429 with Retry-After and a body naming the limit', async () => {
+    const one = () => K.get(C.limited, '/system/stats');
+    let n = 0;
+    while (n < 36000) {
+      const batch = await Promise.all(Array.from({ length: Math.min(100, 36000 - n) }, one));
+      if (batch.some((r) => r.status !== 200)) return pass(false, `refused early at about call ${n}`);
+      n += batch.length;
+    }
+    const routes = ['/system/stats', '/devices', `/device/${DEV}/status`, `/device/${DEV}/tags?limit=1`, `/device/${DEV}/tags/children?path=Programs`, `/device/${DEV}/tags/simulated`, `/device/${DEV}/tags/live`, `/device/${DEV}/versions`];
+    const rs = [];
+    for (const r of routes) rs.push([r, await K.get(C.limited, r)]);
+    const other = await K.get(admin, '/system/stats');
+    return pass(rs.every(([, r]) => r.status === 429 && Number(r.headers['retry-after']) > 0 && /Rate limit exceeded: the user limit of 36000 requests an hour/.test(r.json.error)) && other.status === 200,
+      JSON.stringify(rs.map(([p, r]) => [p, r.status, r.json.error])));
   });
 
   await check('Mutating routes are rate limited per user: the 601st write inside the hour is refused with 429', async () => {

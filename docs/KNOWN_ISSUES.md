@@ -25,6 +25,15 @@ writing 11.2.0; the rest are design records carried over from earlier versions.
 
 ## Behaviour to know about
 
+- **STRING tags:** the initial text in the export is not served (a STRING starts empty with `.LEN` 0). A write through the module
+  (the Tag Browser or REST) updates the String value, `.LEN` and `.DATA[]`, and refuses text longer than the STRING's `.DATA`
+  array (82 characters for a plain STRING). A write from an OPC UA client to the String node changes only that node; write
+  `.LEN` and `.DATA[n]` too if a binding reads them. (*Checked.*)
+- **Arrays** show as one row typed `TYPE[n]` in the Tag Browser. Write an element by its own path (`Tag[2]`); writing the row is
+  refused and says so. An OPC UA client writes elements the same way. (*Checked.*)
+- **NaN and infinity are refused on writes to REAL and LREAL tags,** over REST and from an OPC UA client. That is a choice made for
+  the emulator, not a claim about a real controller. (*Checked.*)
+
 - **A write from an OPC UA client to a simulated tag is overwritten at the next simulation
   tick.** A write made through the module (the Tag Browser's *Write*, or the REST route)
   becomes the new starting point for the pattern instead. Stop simulating a tag before
@@ -37,8 +46,7 @@ writing 11.2.0; the rest are design records carried over from earlier versions.
   `data/logix-emulator/versions/<device>/` until someone deletes them. (*Checked.*)
 - **The Tag Browser shows an array as one row;** the OPC UA server has a node per element.
   (*Checked.*)
-- **A hot reload rebuilds the whole tag tree,** so a client subscribed to the device can see a
-  short gap in updates while it happens.
+- **A hot reload updates only what changed when it can,** and rebuilds the whole tag tree when the structure changed (a tag added or removed), so a client subscribed to the device can see a short gap in updates then.
 - **A disabled device is not loaded at all.** Its tags leave the OPC UA server and it does not
   appear on the module's pages until it is enabled again. (*Checked.*)
 - **Version snapshots are named to the second,** so two uploads within one second keep only

@@ -455,30 +455,37 @@ module.exports = async function ui(C) {
       const x = /(auto|scroll)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1;
       if (y || x) out.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} scrolls ${y ? 'vertically' : 'sideways'} (${el.scrollHeight}x${el.scrollWidth} in ${el.clientHeight}x${el.clientWidth})`);
     }
-    // content cut off by overflow:hidden has no scroll bar, so compare content size with box size on the main panels
-    const panels = '#main-content, .app-active-view, .dashboard-view, .dm-view, .tbv-view, .simulation-view, .dm-card, .tbv-card, .tbv-tree-card, .sim-device-card, .content-card, .sim-device-body, [role=dialog]';
-    for (const el of document.querySelectorAll(panels)) {
+    // Content cut off by overflow hidden or clip has no scroll bar, so every such element is compared with its content.
+    // Allowed: one-line text that is meant to end in an ellipsis, and the collapsed sidebar's zero-width labels.
+    for (const el of [...document.querySelectorAll('.app-wrapper *, [role=dialog] *')]) {
       const cs = getComputedStyle(el);
-      const cutY = cs.overflowY === 'hidden' && el.scrollHeight > el.clientHeight + 1;
-      const cutX = cs.overflowX === 'hidden' && el.scrollWidth > el.clientWidth + 1;
-      if (cutY || cutX) out.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} cuts content off (${el.scrollHeight}x${el.scrollWidth} in ${el.clientHeight}x${el.clientWidth})`);
+      const clipY = /^(hidden|clip)$/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1;
+      const clipX = /^(hidden|clip)$/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1;
+      if (!clipY && !clipX) continue;
+      if (cs.textOverflow === 'ellipsis') continue;
+      if (el.closest('.nav-sidebar.collapsed')) continue;
+      if (el.clientWidth === 0 || el.clientHeight === 0) continue; // collapsed or animating to nothing
+      out.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} cuts content off (${el.scrollHeight}x${el.scrollWidth} in ${el.clientHeight}x${el.clientWidth})`);
     }
     return out;
   });
 
   await check('No page scroll and no stray scroll bars at 1366x640 on any page or dialog', async () => {
     const found = {};
-    const look = async (where) => { found[where] = await scrollProblems(); };
+    // a list of 450 tags is meant to scroll inside its own panel; nothing else may
+    const look = async (where) => { found[where] = (await scrollProblems()).filter((x) => !(/big device/.test(where) && /^div\.tbv-tree-body scrolls vertically/.test(x))); };
     await goto('Dashboard'); await view.getByRole('heading', { name: 'Dashboard' }).waitFor(); await look('Dashboard');
     await pickDevice('UiDev'); await look('Devices');
     await view.getByRole('button', { name: 'Delete PLC File' }).click(); await pg.getByRole('dialog').waitFor(); await look('Devices: delete dialog');
     await pg.keyboard.press('Escape');
     const rev = view.locator('.dm-versions-row').last().getByRole('button', { name: 'Revert' });
-    if (await rev.count()) { await rev.click(); await pg.getByRole('dialog').waitFor(); await look('Devices: revert dialog'); await pg.keyboard.press('Escape'); }
+    await rev.click(); await pg.getByRole('dialog').waitFor(); await look('Devices: revert dialog'); await pg.keyboard.press('Escape'); // fails if there is no Revert button
     await pickTagDevice('UiDev'); await view.locator('.tbv-folder', { hasText: 'Controller:Global' }).click(); await rowOf('Level_PV').waitFor(); await look('Tags (tree, expanded)');
     await view.getByTitle('Flat view').click(); await rowOf('Level_PV').waitFor(); await look('Tags (flat)');
     await rowOf('Setpoint').getByTitle('Write value').click(); await pg.getByRole('dialog').waitFor(); await look('Tags: write dialog');
     await pg.keyboard.press('Escape');
+    await pickTagDevice('BigDev'); await view.locator('.tbv-folder', { hasText: 'Controller:Global' }).click(); await rowOf('Bulk_000').waitFor(); await look('Tags (big device, tree, expanded)');
+    await view.getByTitle('Flat view').click(); await rowOf('Bulk_000').waitFor(); await look('Tags (big device, flat)');
     await openSimDevice('UiDev'); await card('UiDev').getByRole('button', { name: 'Enable All' }).waitFor(); await look('Simulation (device open)');
     await card('UiDev').getByRole('button', { name: 'Start Programs' }).click(); await card('UiDev').getByText(/2 tags simulating/).waitFor(); await look('Simulation (two tags listed)');
     // with every tag simulating the list is long on purpose: it is the one bounded, scrolling list, and nothing else scrolls

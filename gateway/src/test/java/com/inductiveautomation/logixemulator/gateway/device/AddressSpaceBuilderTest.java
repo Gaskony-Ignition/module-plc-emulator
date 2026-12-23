@@ -440,10 +440,8 @@ class AddressSpaceBuilderTest {
         void testStructureSentinelInt16() {
             JsonObject tag = makeTag("MyShort", "INT");
             tag.addProperty("initial_value", "{structure}");
-            // Matches the pre-existing no-initial_value default for this type family (Integer 0),
-            // not the Short the parsed-value branch produces - a pre-existing quirk, not a
-            // regression introduced by the B1 fix.
-            assertThat(builder.getInitialValue(tag, "INT")).isEqualTo(0);
+            // An INT node is Int16, so its default is a Short, the same type a parsed value produces.
+            assertThat(builder.getInitialValue(tag, "INT")).isEqualTo((short) 0);
         }
 
         @Test
@@ -523,7 +521,7 @@ class AddressSpaceBuilderTest {
         void testGarbageStringInt16() {
             JsonObject tag = makeTag("MyShort", "INT");
             tag.addProperty("initial_value", "not-a-number");
-            assertThat(builder.getInitialValue(tag, "INT")).isEqualTo(0);
+            assertThat(builder.getInitialValue(tag, "INT")).isEqualTo((short) 0);
         }
 
         @Test
@@ -567,7 +565,8 @@ class AddressSpaceBuilderTest {
 
             JsonObject sintTag = makeTag("MySint", "SINT");
             sintTag.addProperty("initial_value", "7");
-            assertThat(builder.getInitialValue(sintTag, "SINT")).isEqualTo((short) 7);
+            // a SINT node is SByte, so its value is a Byte
+            assertThat(builder.getInitialValue(sintTag, "SINT")).isEqualTo((byte) 7);
 
             JsonObject dintTag = makeTag("MyDint", "DINT");
             dintTag.addProperty("initial_value", "123");

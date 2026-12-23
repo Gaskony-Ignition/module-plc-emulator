@@ -594,6 +594,12 @@ public class AddressSpaceBuilder {
      * synchronised-write filter instead; with one canonical node per tag (C1) the plain
      * pass-through is both sufficient and safe.</p>
      */
+    /**
+     * Throws a checked exception from a lambda that cannot declare it. This relies on Milo's write path
+     * catching {@code UaException} from the attribute filter chain (checked at runtime by type, not by the
+     * compiler) and answering the client with its status code; the real-gateway check
+     * "An OPC UA client write of the wrong type..." fails if that stops being true.
+     */
     @SuppressWarnings("unchecked")
     private static <T extends Throwable> void sneakyThrow(Throwable t) throws T {
         throw (T) t;
@@ -687,7 +693,8 @@ public class AddressSpaceBuilder {
     static Object coerceValueForType(JsonElement valueElement, String dataType) {
         return switch (dataType.toUpperCase()) {
             case "BOOL", "BOOLEAN" -> valueElement.getAsBoolean();
-            case "INT1", "SINT", "BYTE", "INT2", "INT" -> (short) valueElement.getAsInt();
+            case "INT1", "SINT", "BYTE" -> (byte) valueElement.getAsInt();
+            case "INT2", "INT" -> (short) valueElement.getAsInt();
             case "USINT" -> Unsigned.ubyte(valueElement.getAsInt());
             case "UINT", "WORD" -> Unsigned.ushort(valueElement.getAsInt());
             case "INT4", "DINT" -> valueElement.getAsInt();
@@ -712,7 +719,9 @@ public class AddressSpaceBuilder {
     private static Object defaultInitialValue(String dataType) {
         return switch (dataType.toUpperCase()) {
             case "BOOL", "BOOLEAN" -> false;
-            case "INT1", "SINT", "BYTE", "INT2", "INT", "INT4", "DINT" -> 0;
+            case "INT1", "SINT", "BYTE" -> (byte) 0;
+            case "INT2", "INT" -> (short) 0;
+            case "INT4", "DINT" -> 0;
             case "USINT" -> Unsigned.ubyte(0);
             case "UINT", "WORD" -> Unsigned.ushort(0);
             case "UDINT", "DWORD" -> Unsigned.uint(0);

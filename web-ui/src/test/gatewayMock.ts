@@ -157,7 +157,7 @@ export const systemStatsPayload = {
   ramUsage: 536870912,
   ramTotal: 2147483648,
   cpuUsage: 12.5,
-  moduleVersion: '11.1.5',
+  moduleVersion: '11.2.0',
   deviceCount: 2,
 }
 

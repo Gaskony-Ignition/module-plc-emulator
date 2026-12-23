@@ -41,9 +41,16 @@ public class DeviceController {
     private final DeviceRegistry registry;
     private final RateLimiter rateLimiter;
     private final RateLimiter writeRateLimiter;
+    private final RateLimiter readRateLimiter;
 
     public DeviceController(DeviceFileManager deviceManager, DeviceRegistry registry,
                             RateLimiter rateLimiter, RateLimiter writeRateLimiter) {
+        this(deviceManager, registry, rateLimiter, writeRateLimiter, new RateLimiter(Integer.MAX_VALUE, Integer.MAX_VALUE, java.util.concurrent.TimeUnit.HOURS.toMillis(1)));
+    }
+
+    public DeviceController(DeviceFileManager deviceManager, DeviceRegistry registry,
+                            RateLimiter rateLimiter, RateLimiter writeRateLimiter, RateLimiter readRateLimiter) {
+        this.readRateLimiter = readRateLimiter;
         this.deviceManager = deviceManager;
         this.registry = registry;
         this.rateLimiter = rateLimiter;
@@ -140,6 +147,14 @@ public class DeviceController {
                 .put("size", fileContent.length()).put("content", fileContent)
                 .put("message", "File uploaded - apply to device by specifying device parameter");
 
+        } catch (SecurityException | IllegalArgumentException e) {
+            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return result.put("success", false).put("error", "Invalid file name: it must not be empty, contain '..', '/', '\\' "
+                + "or a null character, or be longer than 255 characters. Rename the file and upload it again.");
+        } catch (IllegalStateException e) {
+            resp.setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+            return result.put("success", false).put("error", "File too large: it is over this device's Max File Size (MB) limit. "
+                + "Upload a smaller file, or raise the limit in the device settings.");
         } catch (Exception e) {
             logger.error("Error handling file upload", e);
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -288,6 +303,11 @@ public class DeviceController {
             return null;
         }
 
+        JSONObject limited = GatewayAuthHelper.rateLimited(readRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
+        }
+
         JSONObject result = new JSONObject();
         JSONArray devices = new JSONArray();
 
@@ -328,6 +348,11 @@ public class DeviceController {
         } catch (Exception e) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             return null;
+        }
+
+        JSONObject limited = GatewayAuthHelper.rateLimited(readRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
         }
 
         JSONObject result = new JSONObject();
@@ -386,11 +411,9 @@ public class DeviceController {
             return result.put("success", false).put("error", "CSRF validation failed");
         }
 
-        RateLimiter.RateLimitResult writeRate = writeRateLimiter.checkRequest(
-            GatewayAuthHelper.getUsername(ctx), GatewayAuthHelper.getClientIP(ctx));
-        if (!writeRate.isAllowed()) {
-            resp.setStatus(429);
-            return result.put("success", false).put("error", "Rate limit exceeded");
+        JSONObject limited = GatewayAuthHelper.rateLimited(writeRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
         }
 
         String deviceName = ctx.getParameter("name");

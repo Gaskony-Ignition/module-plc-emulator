@@ -6,7 +6,7 @@ Ignition 8.3 gateway, the module's `.modl`, and an L5K export from Studio 5000
 
 ## 1. Install the module
 
-Gateway Config → Platform → Modules → *Install or Upgrade a Module* → choose the `.modl`.
+Gateway Config → Platform → System → Modules → *Install or Upgrade Module* → choose the `.modl`.
 An unsigned build needs the gateway started with `-Dignition.allowunsignedmodules=true`, and its
 certificate trusted on the commissioning page ([BUILD.md](BUILD.md)).
 

@@ -51,10 +51,10 @@ public class FileUploadRoutes {
         RateLimiter readRateLimiter  = new RateLimiter(36000, 100000, java.util.concurrent.TimeUnit.HOURS.toMillis(1));
         RateLimiter writeRateLimiter = new RateLimiter(600, 6000, java.util.concurrent.TimeUnit.HOURS.toMillis(1));
 
-        this.deviceController     = new DeviceController(deviceManager, registry, rateLimiter, writeRateLimiter);
+        this.deviceController     = new DeviceController(deviceManager, registry, rateLimiter, writeRateLimiter, readRateLimiter);
         this.tagController        = new TagController(deviceManager, readRateLimiter);
-        this.simulationController = new SimulationController(deviceManager, writeRateLimiter);
-        this.systemController     = new SystemController(registry);
+        this.simulationController = new SimulationController(deviceManager, writeRateLimiter, readRateLimiter);
+        this.systemController     = new SystemController(registry, readRateLimiter);
         this.versionController    = new VersionController(deviceManager, readRateLimiter, writeRateLimiter);
     }
 

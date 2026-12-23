@@ -43,11 +43,13 @@ function makeApi(session) {
     },
     // {value, type, status, access} for one node id string.
     async read(nodeId) {
-      const [v, lvl] = await session.read([
+      const [v, lvl, dt] = await session.read([
         { nodeId, attributeId: AttributeIds.Value },
         { nodeId, attributeId: AttributeIds.UserAccessLevel },
+        { nodeId, attributeId: AttributeIds.DataType },
       ]);
-      return { value: v.value && v.value.value, type: v.value ? DataType[v.value.dataType] : undefined, status: v.statusCode.name, access: lvl.value && lvl.value.value };
+      // typeId: the node's declared DataType attribute (a built-in type's id is its DataType number)
+      return { value: v.value && v.value.value, type: v.value ? DataType[v.value.dataType] : undefined, typeId: dt.value && dt.value.value && dt.value.value.value, status: v.statusCode.name, access: lvl.value && lvl.value.value };
     },
     // Status name of a write of `value` as `type` (a DataType name such as 'Int32').
     async write(nodeId, value, type) {

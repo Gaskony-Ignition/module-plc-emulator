@@ -70,6 +70,11 @@ public class TagController {
             return null;
         }
 
+        JSONObject limited = GatewayAuthHelper.rateLimited(readRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
+        }
+
         JSONObject result = new JSONObject();
         String deviceName = ctx.getParameter("name");
 
@@ -161,6 +166,11 @@ public class TagController {
             return null;
         }
 
+        JSONObject limited = GatewayAuthHelper.rateLimited(readRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
+        }
+
         JSONObject result = new JSONObject();
         String deviceName = ctx.getParameter("name");
         String parentPath = ctx.getRequest().getParameter("path");
@@ -234,11 +244,9 @@ public class TagController {
 
         JSONObject result = new JSONObject();
 
-        RateLimiter.RateLimitResult readRate = readRateLimiter.checkRequest(
-            GatewayAuthHelper.getUsername(ctx), GatewayAuthHelper.getClientIP(ctx));
-        if (!readRate.isAllowed()) {
-            resp.setStatus(429);
-            return result.put("success", false).put("error", "Rate limit exceeded");
+        JSONObject limited = GatewayAuthHelper.rateLimited(readRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
         }
 
         String deviceName = ctx.getParameter("name");

@@ -45,7 +45,7 @@ function deviceBody(name, o = {}) {
 }
 
 // Extra gateway users, written into the user source and picked up with a config scan. Each suite signs in as its
-// own Administrator because the module rate-limits mutating routes per user (60 an hour), and one user could not
+// own Administrator because the module rate-limits mutating routes per user (600 an hour), and one user could not
 // run the whole suite inside that. plc-operator holds only an Operator role, to prove the Administrator gate.
 const ADMINS = ['plc-admin-rest', 'plc-admin-opcua', 'plc-admin-config', 'plc-admin-ui', 'plc-admin-limit'];
 async function addUsers(s) {

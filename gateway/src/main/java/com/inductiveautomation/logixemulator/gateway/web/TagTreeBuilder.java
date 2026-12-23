@@ -124,6 +124,11 @@ public class TagTreeBuilder {
             }
         }
 
+        // An array is one row here (the OPC UA server has a node per element), so say so in its type: DINT[4]
+        if (tag.has("isArray") && tag.get("isArray").getAsBoolean() && tag.has("dimensions")) {
+            dataType = dataType + "[" + String.join(",", tag.get("dimensions").getAsString().trim().split("[ ,]+")) + "]";
+        }
+
         // Atomic tag - add as leaf
         addLeafNode(parentPath, tagName, dataType,
             tag.has("initial_value") ? tag.get("initial_value").toString() : "", tagPath);

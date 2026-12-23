@@ -9,8 +9,8 @@ Two kinds of test, and only one of them counts as coverage of an action.
 
 ## Run the real-gateway suite
 
-You need Docker, Node 18+, and the module built once (`./gradlew build` in the repo root leaves
-`build/LogixPLCEmulator-<version>.unsigned.modl`).
+You need Docker, Node 18+, Java 17 and Gradle (the wrapper is included) to build the module once (`./gradlew build` in the repo
+root leaves `build/LogixPLCEmulator-<version>.unsigned.modl`), and Chromium for Playwright (`npx playwright install chromium`).
 
 ```bash
 cd test/real
@@ -24,7 +24,9 @@ clicks through the commissioning page's *Trust Unsigned Module* step, signs in w
 password it never writes anywhere, runs the four phases and removes the container. The exit code is 1
 if any check failed. `ONLY=rest,opcua npm test` runs some phases (`rest`, `opcua`, `config`, `ui`);
 `KEEP_GATEWAY=1` leaves the gateway up afterwards on `localhost:8088` (OPC UA on 62541) for a look.
-Ports can be changed with `GATEWAY_PORT` and `OPCUA_PORT`.
+Ports default to free ones; set `GATEWAY_PORT` and `OPCUA_PORT` to choose. Each run names its own container; set `GATEWAY_CONTAINER` to
+choose the name. For development only, `REUSE_GATEWAY_URL` and `REUSE_GATEWAY_PASSWORD` (and `REUSE_OPCUA_URL`) run the phases against a
+gateway you already started with the module installed and the OPC UA server opened as `rig.js` does.
 
 The suite creates five extra Administrator users and one Operator user on the throwaway gateway: the
 module rate-limits per user and the suite signs each phase in as its own, and the Operator proves the role gate.

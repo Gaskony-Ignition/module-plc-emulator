@@ -45,7 +45,7 @@ device is swapped for the real one. If you need the PLC's *behaviour*, use a PLC
 
 ## How to use it
 
-1. **Install.** Gateway Config → Platform → Modules → *Install or Upgrade a Module*, and pick the `.modl`.
+1. **Install.** Gateway Config → Platform → System → Modules → *Install or Upgrade Module*, and pick the `.modl`.
    (An unsigned build also needs the gateway started with `-Dignition.allowunsignedmodules=true`
    and its certificate trusted on the commissioning page.)
 2. **Create a device.** Connections → Devices → Connections → *Create Device Connection* →

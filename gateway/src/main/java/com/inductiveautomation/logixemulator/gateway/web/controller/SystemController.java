@@ -3,6 +3,7 @@ package com.inductiveautomation.logixemulator.gateway.web.controller;
 import com.inductiveautomation.ignition.gateway.dataroutes.RequestContext;
 import com.inductiveautomation.logixemulator.gateway.DeviceRegistry;
 import com.inductiveautomation.logixemulator.gateway.web.GatewayAuthHelper;
+import com.inductiveautomation.logixemulator.gateway.web.RateLimiter;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -16,9 +17,15 @@ import java.lang.management.MemoryUsage;
 public class SystemController {
 
     private final DeviceRegistry registry;
+    private final RateLimiter readRateLimiter;
 
     public SystemController(DeviceRegistry registry) {
+        this(registry, new RateLimiter(Integer.MAX_VALUE, Integer.MAX_VALUE, java.util.concurrent.TimeUnit.HOURS.toMillis(1)));
+    }
+
+    public SystemController(DeviceRegistry registry, RateLimiter readRateLimiter) {
         this.registry = registry;
+        this.readRateLimiter = readRateLimiter;
     }
 
     // -------------------------------------------------------------------------
@@ -40,6 +47,11 @@ public class SystemController {
         } catch (Exception e) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             return null;
+        }
+
+        JSONObject limited = GatewayAuthHelper.rateLimited(readRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
         }
 
         JSONObject result = new JSONObject();

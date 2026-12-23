@@ -57,8 +57,7 @@ public final class WriteValueConverter {
                 return text;
             }
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("'" + text + "' is not a valid " + name
-                + " value. Enter a number in the range of " + name + " (for example 42 for DINT or 12.5 for REAL).", e);
+            throw new IllegalArgumentException("'" + text + "' is not a valid " + name + " value. " + range(dataType), e);
         }
         throw new IllegalArgumentException("This tag has a data type (" + name + ") that cannot be written. Write one of its members instead.");
     }
@@ -79,6 +78,30 @@ public final class WriteValueConverter {
         } else if (value instanceof Double d) {
             finite(d, d.toString(), name);
         }
+    }
+
+    /** What to enter, naming the type's own range. */
+    private static String range(NodeId t) {
+        if (NodeIds.SByte.equals(t)) {
+            return "Enter a whole number from -128 to 127.";
+        } else if (NodeIds.Byte.equals(t)) {
+            return "Enter a whole number from 0 to 255.";
+        } else if (NodeIds.Int16.equals(t)) {
+            return "Enter a whole number from -32768 to 32767.";
+        } else if (NodeIds.UInt16.equals(t)) {
+            return "Enter a whole number from 0 to 65535.";
+        } else if (NodeIds.Int32.equals(t)) {
+            return "Enter a whole number from -2147483648 to 2147483647.";
+        } else if (NodeIds.UInt32.equals(t)) {
+            return "Enter a whole number from 0 to 4294967295.";
+        } else if (NodeIds.Int64.equals(t)) {
+            return "Enter a whole number from -9223372036854775808 to 9223372036854775807.";
+        } else if (NodeIds.UInt64.equals(t)) {
+            return "Enter a whole number from 0 to 18446744073709551615.";
+        } else if (NodeIds.Float.equals(t)) {
+            return "Enter a number between -3.4028235E38 and 3.4028235E38, such as 12.5.";
+        }
+        return "Enter a number between -1.7976931348623157E308 and 1.7976931348623157E308, such as 12.5.";
     }
 
     private static Object finite(float v, String text, String name) {

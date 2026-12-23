@@ -22,9 +22,9 @@ class WriteValueConverterTest {
     @Test
     void textThatDoesNotFitIsRefusedWithAPlainMessage() {
         assertThatThrownBy(() -> WriteValueConverter.fromText("abc", NodeIds.Int32))
-            .hasMessageContaining("'abc' is not a valid DINT value").hasMessageContaining("Enter a number");
+            .hasMessageContaining("'abc' is not a valid DINT value").hasMessageContaining("Enter a whole number from -2147483648 to 2147483647.");
         assertThatThrownBy(() -> WriteValueConverter.fromText("abc", NodeIds.Boolean)).hasMessageContaining("true, false, 1 or 0");
-        assertThatThrownBy(() -> WriteValueConverter.fromText("300", NodeIds.SByte)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> WriteValueConverter.fromText("300", NodeIds.SByte)).hasMessageContaining("from -128 to 127");
         assertThatThrownBy(() -> WriteValueConverter.fromText("-1", NodeIds.Byte)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> WriteValueConverter.fromText("NaN", NodeIds.Float)).hasMessageContaining("NaN and infinity are refused");
         assertThatThrownBy(() -> WriteValueConverter.fromText("Infinity", NodeIds.Double)).hasMessageContaining("refused");

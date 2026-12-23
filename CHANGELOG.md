@@ -33,8 +33,10 @@ L5K export over OPC UA with simulated values; it runs no PLC logic) and frozen. 
   tree paths. It now returns tree paths.
 - **Enable All simulated read-only tags,** changing values an export marks as not writable. They are skipped and counted in
   `skippedReadOnly`, as the by-scope route already did.
-- **Writing text to a numeric tag stored the text** and changed the node's data type for every client. It is now refused with
-  `400` and says what to enter.
+- **Writing text to a numeric tag stored the text** and changed the node's data type for every client. A write over REST is now
+  checked against the node's own type (the `dataType` in the request is ignored) and an OPC UA client's write against the same rule;
+  anything that does not fit is refused (`400`, or `Bad_TypeMismatch`) naming the type's range. **NaN and infinity are refused on
+  REAL and LREAL by choice**, not because a real controller would.
 - **The Devices page named the wrong file.** It showed the file name the device was created with, not the file in use.
 - **The Tag Browser showed the values from the export until Live was switched on,** and again after a write. It now reads
   the current values on load, on Refresh and after a write, and formats live values the same as static ones.
@@ -53,10 +55,20 @@ L5K export over OPC UA with simulated values; it runs no PLC logic) and frozen. 
   notices say what to change.
 - Upload errors for an empty file, a file over the limit and a failed save say what to do.
 
+
+### Fixed (found in review)
+- **SINT served as Int16 or Int32 under an SByte node** (`T_SINT := 5`, a SINT with no initial value, `STRING.DATA[n]`): a client that wrote back the type it read got `BadTypeMismatch`. SINT is now a byte throughout.
+- **A SINT stopped simulating after a write, and INT ramped only in the SINT range.** SINT is simulated over -128..127 and INT over -32768..32767.
+- **A STRING write left `.LEN` and `.DATA[]` unchanged.** A write through the module updates both (and refuses text that does not fit).
+- **The Tag Browser listed an array as `DINT` and a write to it said "Tag not found".** The type now reads `DINT[4]` and the write says to write an element.
+- **Most read routes had no rate limit** and the 429 text spoke of uploads. All signed-in reads share the per-user read budget and every 429 says which limit and when to retry.
+- **An upload file name with a path (`../x`) answered 500**; it is 400 naming the rule. An upload too large to read while streaming is 413, not 500. The size cap counts bytes, not characters.
+- `./gradlew build` now runs the web UI's Vitest suite; react and react-dom are pinned to 18.3.1.
+
 ### Added
 - `test/real`: a suite that runs the module on a throwaway Ignition 8.3.10 gateway in Docker and drives it: every REST route, the
   gateway's device pages and the module's page in Chromium, and a real OPC UA client against the gateway's own OPC UA server
-  (browse, read, write, subscribe, hot reload). One command: `cd test/real && npm install && npm test`. `docs/TESTING.md` is the
+  (browse, read, write, subscribe, hot reload). One command: `cd test/real && npm install && npx playwright install chromium && npm test` (also needs Java 17 and a built module: `./gradlew build`). `docs/TESTING.md` is the
   action inventory.
 
 ## [11.1.9] - 2026-12-11

@@ -1,0 +1,26 @@
+(* One tag of every atomic type, for the real-gateway suite. Invented names only. *)
+
+IE_VER := 2.11;
+
+CONTROLLER TypesCtl (ProcessorType := "1756-L83E")
+	TAG
+		T_BOOL : BOOL (RADIX := Decimal) := 1;
+		T_SINT : SINT (RADIX := Decimal) := 5;
+		T_INT : INT (RADIX := Decimal) := 6;
+		T_DINT : DINT (RADIX := Decimal) := 7;
+		T_LINT : LINT (RADIX := Decimal) := 8;
+		T_USINT : USINT (RADIX := Decimal) := 9;
+		T_UINT : UINT (RADIX := Decimal) := 10;
+		T_UDINT : UDINT (RADIX := Decimal) := 11;
+		T_ULINT : ULINT (RADIX := Decimal) := 12;
+		T_REAL : REAL (RADIX := Float) := 1.5;
+		T_SINT_NODEFAULT : SINT (RADIX := Decimal);
+		Sim_SINT : SINT (RADIX := Decimal) := 0;
+		Sim_INT : INT (RADIX := Decimal) := 0;
+		T_STR : STRING (RADIX := ASCII) := [5,'hello$00$00$00$00$00$00$00$00$00$00$00$00$00$00$00'];
+		Arr_BOOL : BOOL[32] (RADIX := Decimal);
+		Arr_DINT : DINT[4] (RADIX := Decimal) := [1,2,3,4];
+		Arr_REAL : REAL[3] (RADIX := Float);
+	END_TAG
+
+END_CONTROLLER

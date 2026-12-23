@@ -82,6 +82,26 @@ val webpack = tasks.register<Exec>("webpack") {
     onlyIf { isNpmAvailable() }
 }
 
+/**
+ * Task: run the web UI's Vitest suite as part of `check`, so `./gradlew build` covers it.
+ */
+val vitest = tasks.register<Exec>("vitest") {
+    group = "verification"
+    description = "Run the web UI unit tests (npm test)"
+    workingDir = project.projectDir
+    commandLine = if (System.getProperty("os.name").lowercase().contains("windows")) {
+        listOf("cmd", "/c", "npm", "test")
+    } else {
+        listOf("npm", "test")
+    }
+    dependsOn(npmInstall)
+    onlyIf { isNpmAvailable() }
+}
+
+tasks.named("check") {
+    dependsOn(vitest)
+}
+
 tasks {
     processResources {
         dependsOn(webpack, npmInstall)

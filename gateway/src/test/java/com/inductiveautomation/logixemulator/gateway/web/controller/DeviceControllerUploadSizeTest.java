@@ -164,8 +164,8 @@ class DeviceControllerUploadSizeTest {
 
         controller.handleFileUpload(ctx, resp);
 
-        // readRequestContent throws once the 1 MB cap is passed; the handler reports it as a 500.
-        verify(resp).setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        // readRequestContent throws once the 1 MB cap is passed; the handler reports it as a 413.
+        verify(resp).setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
         verify(deviceManager, never()).saveFileToDevice(any(), any(), any());
     }
 

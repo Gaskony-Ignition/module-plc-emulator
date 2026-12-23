@@ -75,6 +75,60 @@ module.exports = async function opcua(C) {
       && r.alarm.value === 12 && r.alarm.type === 'Int32' && r.level.type === 'Float' && Number.isFinite(r.level.value), JSON.stringify(r));
   });
 
+  // ── every atomic type: the value served has the type the node declares ───────────────────────────────
+  const TYP = 'TypesDev';
+  await K.createDevice(admin, TYP, { content: K.fix('types.l5k'), fname: 'types.l5k', sim: true, simInterval: 500 });
+  await until(async () => (await K.statusOf(admin, TYP)).status === 'Running', 30000);
+
+  await check('Read: for every atomic type the value is served as the type the node declares, and writing back the type that was read is accepted', async () => {
+    const names = ['T_BOOL', 'T_SINT', 'T_INT', 'T_DINT', 'T_LINT', 'T_USINT', 'T_UINT', 'T_UDINT', 'T_ULINT', 'T_REAL', 'T_SINT_NODEFAULT', 'T_STR.DATA[0]', 'T_STR.LEN', 'Arr_DINT[0]', 'Arr_REAL[0]'];
+    const out = await K.opc(C, async (o) => {
+      const rows = [];
+      for (const n of names) {
+        const r = await o.read(K.node(TYP, n));
+        const back = r.type === 'String' || r.type === 'Null' ? 'n/a' : await o.write(K.node(TYP, n), r.value, r.type);
+        rows.push({ n, r, back });
+      }
+      return rows;
+    });
+    const DT = { Boolean: 1, SByte: 2, Byte: 3, Int16: 4, UInt16: 5, Int32: 6, UInt32: 7, Int64: 8, UInt64: 9, Float: 10, Double: 11, String: 12 };
+    const bad = out.filter(({ r, back }) => r.status !== 'Good' || DT[r.type] !== r.typeId || (back !== 'n/a' && back !== 'Good')).map(({ n, r, back }) => ({ n, type: r.type, typeId: r.typeId, back }));
+    const v = Object.fromEntries(out.map(({ n, r }) => [n, r.value]));
+    return pass(bad.length === 0 && out.find((x) => x.n === 'T_SINT').r.type === 'SByte' && v.T_SINT === 5 && v.T_INT === 6 && v.T_DINT === 7 && v.T_REAL === 1.5 && v.T_SINT_NODEFAULT === 0,
+      JSON.stringify({ bad, v }));
+  });
+
+  await check('Simulation of a SINT and an INT: each moves in its own range and keeps moving after a write', async () => {
+    for (const t of ['Sim_SINT', 'Sim_INT']) await K.post(admin, `/device/${TYP}/tag/simulate`, { tagPath: `Controller:Global/${t}`, enabled: true, pattern: 'ramp' });
+    const [sint, int] = await K.opc(C, async (o) => [await o.monitor(K.node(TYP, 'Sim_SINT'), 4000), await o.monitor(K.node(TYP, 'Sim_INT'), 6000)]);
+    await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Sim_SINT', value: '5' });
+    await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Sim_INT', value: '5' });
+    const [sint2, int2, t] = await K.opc(C, async (o) => [await o.monitor(K.node(TYP, 'Sim_SINT'), 3000), await o.monitor(K.node(TYP, 'Sim_INT'), 3000), await o.read(K.node(TYP, 'Sim_SINT'))]);
+    await K.post(admin, `/device/${TYP}/simulation/all`, { enabled: false });
+    return pass(new Set(sint).size >= 3 && sint.every((x) => x >= -128 && x <= 127) && Math.max(...int) > 127 && new Set(sint2).size >= 2 && new Set(int2).size >= 2 && t.type === 'SByte',
+      JSON.stringify({ sint: sint.slice(0, 6), intMax: Math.max(...int), sint2: sint2.slice(0, 6), int2: int2.slice(0, 4), type: t.type }));
+  });
+
+  await check('STRING: a write through the module updates .LEN and .DATA[], text that does not fit is refused', async () => {
+    const w = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/T_STR', value: 'hello' });
+    const r = await K.opc(C, async (o) => ({ len: await o.read(K.node(TYP, 'T_STR.LEN')), d: await Promise.all([0, 1, 4, 5].map((i) => o.read(K.node(TYP, `T_STR.DATA[${i}]`)))), s: await o.read(K.node(TYP, 'T_STR')) }));
+    const long = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/T_STR', value: 'x'.repeat(200) });
+    return pass(w.status === 200 && r.len.value === 5 && r.d.map((x) => x.value).join() === '104,101,111,0' && r.s.value === 'hello' && long.status === 400 && /holds at most 82/.test(long.json.error),
+      JSON.stringify({ w: w.status, len: r.len.value, d: r.d.map((x) => x.value), s: r.s.value, long: long.json }));
+  });
+
+  await check('An array is one row typed TYPE[n] in the tag tree; writing the row says to write an element, and an element write works', async () => {
+    const flat = (await K.get(admin, `/device/${TYP}/tags?flat=true&limit=100&search=Arr_`)).json.tags;
+    const types = Object.fromEntries(flat.map((t) => [t.name, t.data_type]));
+    const row = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Arr_DINT', value: '1' });
+    const el = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Arr_DINT[2]', value: '9' });
+    const v = (await K.opc(C, (o) => o.read(K.node(TYP, 'Arr_DINT[2]')))).value;
+    return pass(types.Arr_BOOL === 'BOOL[32]' && types.Arr_DINT === 'DINT[4]' && types.Arr_REAL === 'REAL[3]' && row.status === 400 && /is an array\. Write one element by its own path/.test(row.json.error) && el.status === 200 && v === 9,
+      JSON.stringify({ types, row: row.json, el: el.status, v }));
+  });
+
+  await K.dropDevice(admin, TYP);
+
   // ── read-only access, simulation ticks and subscriptions ───────────────────────────────────────────────
   const SIM = 'OpcSim';
   await K.createDevice(admin, SIM, { content: K.fix('plant-a.l5k'), fname: 'opcsim.l5k', sim: true, simInterval: 500 });
