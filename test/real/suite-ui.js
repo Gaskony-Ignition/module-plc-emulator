@@ -16,7 +16,7 @@ module.exports = async function ui(C) {
   const nav = pg.locator('nav.nav-sidebar');
   const view = pg.locator('#main-content');
   const goto = (name) => nav.getByRole('button', { name, exact: true }).click();
-  const rowOf = (name) => pg.locator('.tbv-row', { has: pg.locator('.tbv-name-text', { hasText: new RegExp(`^${name}$`) }) });
+  const rowOf = (name) => pg.locator('.tbv-row', { has: pg.locator('.tbv-name-text', { hasText: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) });
   const read = (dev, tag) => K.opc(C, (o) => o.read(K.node(dev, tag)));
 
   K.exec(`rm -rf ${K.STORE}/versions/UiDev ${K.STORE}/UiDev.*`); // leftovers of an earlier run on a reused gateway
