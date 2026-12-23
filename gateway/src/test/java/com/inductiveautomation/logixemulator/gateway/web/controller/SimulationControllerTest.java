@@ -172,10 +172,13 @@ class SimulationControllerTest {
     }
 
     @Test
-    @DisplayName("convertValue() returns String when number cannot be parsed for typed field")
+    @DisplayName("convertValue() rejects text that is not a number for a numeric type, saying what to enter")
     void testConvertValueParseFailure() {
-        // "abc" cannot be parsed as DINT — should fall through to string
-        assertThat(controller.convertValue("abc", "DINT")).isEqualTo("abc");
+        // Writing "abc" into a DINT node used to store the string and change the node's type.
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.convertValue("abc", "DINT"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("'abc' is not a valid DINT value")
+            .hasMessageContaining("Enter a number");
     }
 
     // -------------------------------------------------------------------------

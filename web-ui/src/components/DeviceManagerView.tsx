@@ -475,7 +475,7 @@ function DeviceManagerView() {
         <p>
           Delete the PLC file <strong>{deviceStatus?.fileName}</strong> from device <strong>{selectedDevice}</strong>?
           The device stays configured but its tags disappear until you upload another file.
-          Earlier versions listed under File Versions are kept, so you can revert to one.
+          This cannot be undone from this page, so keep a copy of the file if you may need it again.
         </p>
         {deleteError && <div className="dm-upload-error" role="alert">{deleteError}</div>}
       </Modal>

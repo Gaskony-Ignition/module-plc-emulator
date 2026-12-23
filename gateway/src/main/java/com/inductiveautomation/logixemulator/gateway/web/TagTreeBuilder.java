@@ -213,11 +213,17 @@ public class TagTreeBuilder {
      * Only returns tags (not folders) for simpler virtual scroll implementation.
      */
     public JSONArray getFlatTags(String parentPath, int offset, int limit) throws JSONException {
+        return getFlatTags(parentPath, offset, limit, "");
+    }
+
+    /** As above, keeping only tags whose path contains {@code search} (case-insensitive; empty keeps all). */
+    public JSONArray getFlatTags(String parentPath, int offset, int limit, String search) throws JSONException {
         JSONArray result = new JSONArray();
         List<JSONObject> allTags = new ArrayList<>();
 
         // Collect all leaf tags under the given path
         collectLeafTags(parentPath.isEmpty() ? null : parentPath, allTags);
+        allTags.removeIf(t -> !matchesSearch(t, search));
 
         // Sort alphabetically by path
         allTags.sort((a, b) -> a.optString("path", "").compareToIgnoreCase(b.optString("path", "")));
@@ -245,13 +251,22 @@ public class TagTreeBuilder {
         }
     }
 
+    private static boolean matchesSearch(JSONObject tag, String search) {
+        return search == null || search.isBlank()
+            || tag.optString("path", "").toLowerCase(java.util.Locale.ROOT).contains(search.trim().toLowerCase(java.util.Locale.ROOT));
+    }
+
     public int getTotalFlatCount(String parentPath) {
+        return getTotalFlatCount(parentPath, "");
+    }
+
+    public int getTotalFlatCount(String parentPath, String search) {
         int count = 0;
         for (var entry : childrenByPath.entrySet()) {
             String path = entry.getKey();
             if (parentPath.isEmpty() || path.equals(parentPath) || path.startsWith(parentPath + "/")) {
                 for (JSONObject node : entry.getValue()) {
-                    if (!node.optBoolean("isFolder", false)) {
+                    if (!node.optBoolean("isFolder", false) && matchesSearch(node, search)) {
                         count++;
                     }
                 }

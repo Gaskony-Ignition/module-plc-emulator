@@ -136,13 +136,14 @@ class DeviceControllerTest {
         when(config.parser()).thenReturn(parser);
         when(config.simulation()).thenReturn(simulation);
         when(general.enabled()).thenReturn(true);
-        when(parser.fileName()).thenReturn("program.l5k");
         when(parser.parserType()).thenReturn(LogixEmulatorConfig.ParserType.ROCKWELL);
         when(simulation.enabled()).thenReturn(false);
 
         when(registry.getRegisteredDevices()).thenReturn(List.of(device));
 
         JSONObject result = controller.handleListDevices(ctx, resp);
+        // No file is loaded on the mock, so none is named: the configured file name is not "the current file".
+        assertThat(result.getJSONArray("devices").getJSONObject(0).getString("fileName")).isEmpty();
 
         assertThat(result).isNotNull();
         assertThat(result.getBoolean("success")).isTrue();

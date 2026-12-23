@@ -498,8 +498,8 @@ public final class LogixEmulatorDevice extends ManagedAddressSpaceWithLifecycle 
     }
 
     /** @see TagSimulationFacade#enableAllSimulation() */
-    public void enableAllSimulation() {
-        tagSimulationFacade.enableAllSimulation();
+    public int enableAllSimulation() {
+        return tagSimulationFacade.enableAllSimulation();
     }
 
     /** @see TagSimulationFacade#disableAllSimulation() */

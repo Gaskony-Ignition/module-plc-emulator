@@ -113,7 +113,10 @@ public class SimulationController {
                 return Double.parseDouble(value);
             }
         } catch (NumberFormatException e) {
-            logger.debug("Could not convert {} to {}, using string", value, dataType);
+            // Writing the raw text into a numeric node would change the node's type under every
+            // client that reads it, so refuse and let the caller correct the value.
+            throw new IllegalArgumentException("'" + value + "' is not a valid " + type
+                + " value. Enter a number in the range of " + type + " (for example 12.5 for REAL or 42 for DINT).", e);
         }
 
         return value;
@@ -191,7 +194,13 @@ public class SimulationController {
             }
 
             String opcuaPath = convertToNodeIdPath(tagPath);
-            Object typedValue = convertValue(valueStr, dataType);
+            Object typedValue;
+            try {
+                typedValue = convertValue(valueStr, dataType);
+            } catch (IllegalArgumentException badValue) {
+                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                return result.put("success", false).put("error", badValue.getMessage());
+            }
 
             LogixEmulatorDevice device = deviceOpt.get();
             TagWriteDispatcher.WriteResult writeResult = device.writeTagValue(opcuaPath, typedValue);
@@ -380,7 +389,8 @@ public class SimulationController {
         JSONArray simulatedTags = new JSONArray();
         for (String tagPath : device.getSimulatedTags()) {
             JSONObject tagInfo = new JSONObject();
-            tagInfo.put("path", tagPath);
+            // Same slash paths the tag routes use, so a page can match a simulated tag to a row.
+            tagInfo.put("path", policy.toBrowsePath(tagPath));
             tagInfo.put("pattern", device.getTagSimulationPattern(tagPath));
             simulatedTags.put(tagInfo);
         }
@@ -544,15 +554,17 @@ public class SimulationController {
             JSONObject requestJson = new JSONObject(body);
             boolean enabled = requestJson.optBoolean("enabled", true);
 
+            int skippedReadOnly = 0;
             if (enabled) {
-                device.enableAllSimulation();
+                skippedReadOnly = device.enableAllSimulation();
             } else {
                 device.disableAllSimulation();
             }
 
             return result.put("success", true)
                 .put("enabled", enabled)
-                .put("simulatedTagCount", device.getSimulatedTagCount());
+                .put("simulatedTagCount", device.getSimulatedTagCount())
+                .put("skippedReadOnly", skippedReadOnly);
 
         } catch (Exception e) {
             logger.error("Error in bulk simulation all", e);

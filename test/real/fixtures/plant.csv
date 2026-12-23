@@ -1,0 +1,3 @@
+name,type,initialValue,description
+Csv_Speed,DINT,100,Motor speed
+Csv_Temp,REAL,72.5,Temperature

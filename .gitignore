@@ -80,3 +80,4 @@ sign.props
 .project
 .classpath
 .settings/
+test/real/node_modules/

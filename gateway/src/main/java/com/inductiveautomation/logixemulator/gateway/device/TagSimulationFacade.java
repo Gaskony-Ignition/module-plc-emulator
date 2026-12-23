@@ -235,14 +235,21 @@ public final class TagSimulationFacade {
     }
 
     /** Enable simulation for every known tag path except configuration members (see {@link #isConfigurationMember}). */
-    public void enableAllSimulation() {
+    public int enableAllSimulation() {
         OpcUaSimulationEngine engine = engineSupplier.get();
         if (engine == null) {
-            return;
+            return 0;
         }
-        engine.enableAllSimulation(allTagPathsSupplier.get().stream()
+        // Read-only tags are skipped, as in enableSimulationByScope: the engine writes nodes directly,
+        // so simulating one would change a value the export says clients may not change.
+        Set<String> candidates = allTagPathsSupplier.get().stream()
             .filter(tagPath -> !isConfigurationMember(tagPath))
-            .collect(Collectors.toSet()));
+            .collect(Collectors.toSet());
+        Set<String> writable = candidates.stream()
+            .filter(tagPath -> !readOnlyPredicate.test(tagPath))
+            .collect(Collectors.toSet());
+        engine.enableAllSimulation(writable);
+        return candidates.size() - writable.size();
     }
 
     /**

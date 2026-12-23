@@ -166,6 +166,32 @@ function TagBrowserView() {
     toastTimeoutsRef.current.push(id)
   }, [])
 
+  // ── Current values ────────────────────────────────────────────────────────
+  // The tag routes return the values the file was exported with; the live route returns what the
+  // OPC UA server holds now. Rows always show the latter once it has been fetched.
+
+  // `rerender` is off for the 1 s live poll, which writes the cells directly instead of re-rendering every row.
+  const fetchLiveOnce = useCallback(async (device: string, { quiet = true, rerender = true } = {}) => {
+    if (!device) return
+    try {
+      const data = await apiGet<LiveValuesResponse>(API.DEVICE_TAGS_LIVE(device))
+      const values = data.values || {}
+      const updated: Record<string, string> = {}
+      for (const [path, val] of Object.entries(values)) {
+        updated[path] = String(val ?? '')
+      }
+      liveValuesRef.current = { ...liveValuesRef.current, ...updated }
+      // Update DOM directly for live cells to avoid full re-render
+      for (const [path, val] of Object.entries(updated)) {
+        const el = document.querySelector<HTMLElement>(`[data-live-path="${CSS.escape(path)}"]`)
+        if (el) el.textContent = formatValue(val, el.dataset.liveType || '')
+      }
+      if (rerender) forceRerender()
+    } catch (err) {
+      if (!quiet) addToast(`Could not read the current values. ${messageOf(err, '')}`, true)
+    }
+  }, [forceRerender, addToast])
+
   // ── Load devices ─────────────────────────────────────────────────────────
 
   useEffect(() => {
@@ -294,7 +320,8 @@ function TagBrowserView() {
     loadRootTags(selectedDevice)
     loadFlatTags(selectedDevice, 0, '')
     loadSimulatedTags(selectedDevice)
-  }, [selectedDevice, loadRootTags, loadFlatTags, loadSimulatedTags])
+    fetchLiveOnce(selectedDevice)
+  }, [selectedDevice, loadRootTags, loadFlatTags, loadSimulatedTags, fetchLiveOnce])
 
   // ── Live updates ──────────────────────────────────────────────────────────
 
@@ -305,30 +332,12 @@ function TagBrowserView() {
     }
     if (!liveEnabled || !selectedDevice) return
 
-    const fetchLive = () => {
-      apiGet<LiveValuesResponse>(API.DEVICE_TAGS_LIVE(selectedDevice))
-        .then((data) => {
-          const values = data.values || {}
-          const updated: Record<string, string> = {}
-          for (const [path, val] of Object.entries(values)) {
-            updated[path] = String(val ?? '')
-          }
-          liveValuesRef.current = { ...liveValuesRef.current, ...updated }
-          // Update DOM directly for live cells to avoid full re-render
-          for (const [path, val] of Object.entries(updated)) {
-            const el = document.querySelector<HTMLElement>(`[data-live-path="${CSS.escape(path)}"]`)
-            if (el) el.textContent = val
-          }
-        })
-        .catch(() => { /* ignore */ })
-    }
-
-    fetchLive()
-    liveIntervalRef.current = setInterval(fetchLive, 1000)
+    fetchLiveOnce(selectedDevice)
+    liveIntervalRef.current = setInterval(() => fetchLiveOnce(selectedDevice, { rerender: false }), 1000)
     return () => {
       if (liveIntervalRef.current) clearInterval(liveIntervalRef.current)
     }
-  }, [liveEnabled, selectedDevice])
+  }, [liveEnabled, selectedDevice, fetchLiveOnce])
 
   // ── When debouncedSearch or viewMode changes in flat mode ─────────────────
 
@@ -357,6 +366,7 @@ function TagBrowserView() {
       loadRootTags(selectedDevice),
       loadFlatTags(selectedDevice, 0, debouncedSearch),
       loadSimulatedTags(selectedDevice),
+      fetchLiveOnce(selectedDevice, { quiet: false }),
     ])
     setRefreshing(false)
   }
@@ -441,6 +451,7 @@ function TagBrowserView() {
       })
       addToast('Tag written successfully')
       setWriteModal(null)
+      await fetchLiveOnce(selectedDevice)
       // Refresh tree/flat
       if (viewMode === 'tree') await loadRootTags(selectedDevice)
       else await loadFlatTags(selectedDevice, 0, debouncedSearch)
@@ -492,7 +503,7 @@ function TagBrowserView() {
           {isSim && <span className="tbv-sim-badge">SIM</span>}
         </div>
         <div className="tbv-type">{tag.data_type || '—'}</div>
-        <div className={`tbv-value ${valClass}`} data-live-path={tag.path}>
+        <div className={`tbv-value ${valClass}`} data-live-path={tag.path} data-live-type={tag.data_type}>
           {displayVal}
         </div>
         <div className="tbv-actions">

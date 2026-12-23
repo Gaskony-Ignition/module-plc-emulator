@@ -44,20 +44,31 @@ function deviceBody(name, o = {}) {
   };
 }
 
-// A second gateway user holding only an Operator role, to prove the Administrator gate on mutating routes.
-async function addOperator(s) {
+// Extra gateway users, written into the user source and picked up with a config scan. Each suite signs in as its
+// own Administrator because the module rate-limits mutating routes per user (60 an hour), and one user could not
+// run the whole suite inside that. plc-operator holds only an Operator role, to prove the Administrator gate.
+const ADMINS = ['plc-admin-rest', 'plc-admin-opcua', 'plc-admin-config', 'plc-admin-ui', 'plc-admin-limit'];
+async function addUsers(s) {
   const f = `${CORE}/ignition/user-source/default/users.json`;
   const users = JSON.parse(exec(`cat ${f}`));
-  if (users.users.some((u) => u.username === OP_USER)) return;
-  const copy = JSON.parse(JSON.stringify(users.users.find((u) => u.username === 'admin'))); // same password hash as admin
-  const role = { uuid: crypto.randomUUID(), rolename: 'Operator', createdDate: copy.createdDate, lastModifiedDate: copy.createdDate };
-  users.roles.push(role);
-  copy.username = OP_USER; copy.uuid = crypto.randomUUID(); copy.roles = [role.uuid];
-  users.users.push(copy);
+  const admin = users.users.find((u) => u.username === 'admin');
+  const role = { uuid: crypto.randomUUID(), rolename: 'Operator', createdDate: admin.createdDate, lastModifiedDate: admin.createdDate };
+  if (!users.users.some((u) => u.username === OP_USER)) {
+    users.roles.push(role);
+    const op = JSON.parse(JSON.stringify(admin)); // same password hash as admin
+    op.username = OP_USER; op.uuid = crypto.randomUUID(); op.roles = [role.uuid];
+    users.users.push(op);
+  }
+  for (const name of ADMINS) {
+    if (users.users.some((u) => u.username === name)) continue;
+    const c = JSON.parse(JSON.stringify(admin));
+    c.username = name; c.uuid = crypto.randomUUID();
+    users.users.push(c);
+  }
   exec(`cat > ${f}`, { input: JSON.stringify(users, null, 2) + '\n' });
   const r = await plat(s, 'POST', '/scan/config');
   if (r.status >= 400) throw new Error('config scan failed: ' + r.status + ' ' + r.text.slice(0, 200));
   await sleep(6000);
 }
 
-module.exports = { plat, deviceBody, addOperator, TYPE_ID, OP_USER };
+module.exports = { plat, deviceBody, addUsers, TYPE_ID, OP_USER, ADMINS };

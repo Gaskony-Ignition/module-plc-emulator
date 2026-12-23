@@ -1,0 +1,383 @@
+// The module's own page (Connections > Logix PLC Emulator > Devices) in headless Chromium, 1366x640, clicking
+// what a person clicks. Results are read where they land: the file on the gateway's disk, the REST status, the
+// value a real OPC UA client reads. A toast or a label on the page is only ever the thing under test, never the proof.
+const { check, pass, until, setPhase, sleep } = require('./lib');
+const K = require('./kit');
+
+const near = (a, b) => Math.abs(Number(a) - Number(b)) < 0.001;
+
+module.exports = async function ui(C) {
+  setPhase('ui');
+  const { admin, ui: U } = C;
+  const pg = U.pg;
+  const A = K.fix('plant-a.l5k');
+  const B = K.fix('plant-b.l5k');
+  const nav = pg.locator('nav.nav-sidebar');
+  const view = pg.locator('#main-content');
+  const goto = (name) => nav.getByRole('button', { name, exact: true }).click();
+  const rowOf = (name) => pg.locator('.tbv-row', { has: pg.locator('.tbv-name-text', { hasText: new RegExp(`^${name}$`) }) });
+  const read = (dev, tag) => K.opc(C, (o) => o.read(K.node(dev, tag)));
+
+  K.exec(`rm -rf ${K.STORE}/versions/UiDev ${K.STORE}/UiDev.*`); // leftovers of an earlier run on a reused gateway
+  await K.createDevice(admin, 'UiDev', { content: A, fname: 'ui.l5k', sim: true, simInterval: 500 });
+  await until(async () => (await K.statusOf(admin, 'UiDev')).status === 'Running', 30000);
+  await K.createDevice(admin, 'UiEmpty', { sim: false });
+  await pg.goto(C.url + '/app/logix-connection-browser', { waitUntil: 'load' });
+  await view.getByRole('heading', { name: 'Dashboard' }).waitFor({ timeout: 30000 });
+
+  // ── navigation and dashboard ───────────────────────────────────────────────────────────────────────────
+  await check('Sidebar: each of the four views opens and is marked as the current page', async () => {
+    const seen = [];
+    for (const [label, heading] of [['Devices', 'Device Manager'], ['Tags', 'Tag Browser'], ['Simulation', 'Simulation Control'], ['Dashboard', 'Dashboard']]) {
+      await goto(label);
+      await view.getByRole('heading', { name: new RegExp(`^${heading}`) }).waitFor({ timeout: 10000 });
+      seen.push(await nav.getByRole('button', { name: label, exact: true }).getAttribute('aria-current'));
+    }
+    const buttons = await nav.getByRole('button').allInnerTexts();
+    return pass(seen.every((s) => s === 'page') && !buttons.some((b) => /Diagnostics|Dedicated/.test(b)), JSON.stringify({ seen, buttons }));
+  });
+
+  await check('Sidebar: collapse and expand', async () => {
+    const width = async () => (await nav.boundingBox()).width;
+    await nav.getByRole('button', { name: 'Collapse sidebar' }).click();
+    const collapsed = /collapsed/.test(await nav.getAttribute('class'));
+    const w1 = await until(async () => (await width()) < 80 && (await width()), 5000, 100); // the width animates
+    await nav.getByRole('button', { name: 'Expand sidebar' }).click();
+    const expanded = /expanded/.test(await nav.getAttribute('class'));
+    const w2 = await until(async () => (await width()) > 150 && (await width()), 5000, 100);
+    return pass(collapsed && expanded && w1 && w2, JSON.stringify({ collapsed, expanded, w1, w2 }));
+  });
+
+  await check('Dashboard: the counts match the gateway, and the quick actions open Devices and Tags', async () => {
+    await goto('Dashboard');
+    const rest = await K.devices(admin);
+    const sims = rest.filter((d) => d.simulating).length;
+    const healthy = rest.filter((d) => d.status === 'Running').length;
+    let tags = 0;
+    for (const d of rest) tags += (await K.get(admin, `/device/${d.name}/tags?limit=1&depth=1`)).json.totalTags || 0;
+    const card = (label) => view.locator('.dashboard-stat-card', { hasText: new RegExp(`^${label}`, 'i') }).locator('.dashboard-stat-card-value');
+    await until(async () => (await card('Devices').innerText()) === String(rest.length), 20000);
+    await until(async () => (await card('Total Tags').innerText()) !== '0', 20000);
+    const shown = { devices: await card('Devices').innerText(), tags: await card('Total Tags').innerText(), sim: await card('Simulating').innerText(), healthy: await card('Healthy').innerText() };
+    await view.getByRole('button', { name: /View Devices/ }).click();
+    const d = await view.getByRole('heading', { name: /^Device Manager/ }).isVisible();
+    await goto('Dashboard');
+    await view.getByRole('button', { name: /Browse Tags/ }).click();
+    const t = await view.getByRole('heading', { name: /^Tag Browser/ }).isVisible();
+    return pass(shown.devices === String(rest.length) && shown.sim === String(sims) && shown.tags === String(tags) && shown.healthy === String(healthy) && tags >= 10 && d && t, JSON.stringify({ shown, rest: rest.length, sims, tags, healthy }));
+  });
+
+  await check('Dashboard: when the gateway cannot be reached it says so, and Retry loads the numbers once it can', async () => {
+    await goto('Devices');
+    await pg.route('**/data/logixemulator/**', (r) => r.abort());
+    await goto('Dashboard');
+    const msg = await view.getByText(/Could not load the dashboard\. Could not reach the gateway/).waitFor({ timeout: 15000 }).then(() => true, () => false);
+    await pg.unroute('**/data/logixemulator/**');
+    await view.getByRole('button', { name: 'Retry' }).click();
+    const back = await view.getByText(/Could not load the dashboard/).waitFor({ state: 'detached', timeout: 15000 }).then(() => true, () => false);
+    return pass(msg && back, JSON.stringify({ msg, back }));
+  });
+
+  // ── Devices ────────────────────────────────────────────────────────────────────────────────────────────
+  const dmSelect = () => pg.locator('#dm-device-select');
+  const pickDevice = async (n) => { await goto('Devices'); await dmSelect().selectOption(n); await view.getByText('Current File').waitFor(); };
+
+  await check('Devices: refresh and select a device show its status, parser, simulation and file', async () => {
+    await goto('Devices');
+    await pg.getByTitle('Refresh').click();
+    await dmSelect().selectOption('UiDev');
+    await view.getByText('Current File').waitFor();
+    const text = await view.locator('.dm-device-info').innerText();
+    const statusColour = await view.locator('.dm-file-row', { hasText: /^Status/ }).locator('.dm-file-status').evaluate((e) => getComputedStyle(e).color);
+    return pass(/UiDev/.test(text) && /Running/.test(text) && /Rockwell L5K/.test(text) && /Enabled/.test(text) && /ui\.l5k/.test(text) && statusColour !== 'rgb(255, 165, 0)', text.replace(/\n/g, ' | ') + ' colour=' + statusColour);
+  });
+
+  await check('Devices: the upload panel hides and shows', async () => {
+    await pickDevice('UiDev');
+    const zone = pg.locator('.dm-upload-zone');
+    const before = await zone.isVisible();
+    await view.getByRole('button', { name: 'Hide Upload' }).click();
+    const hidden = !(await zone.isVisible());
+    await view.getByRole('button', { name: 'Show Upload' }).click();
+    return pass(before && hidden && (await zone.isVisible()), JSON.stringify({ before, hidden }));
+  });
+
+  await check('Devices: choose a file and Clear drops it; uploading nothing was sent', async () => {
+    await pickDevice('UiDev');
+    const before = K.md5('UiDev.plant-b.l5k');
+    await pg.locator('input[type=file]').setInputFiles({ name: 'plant-b.l5k', mimeType: 'text/plain', buffer: Buffer.from(B) });
+    const chosen = await view.locator('.dm-upload-filename').innerText();
+    await view.getByRole('button', { name: 'Clear' }).click();
+    const cleared = !(await view.locator('.dm-upload-filename').isVisible());
+    return pass(/plant-b\.l5k/.test(chosen) && cleared && before === '' && (await K.statusOf(admin, 'UiDev')).fileName === 'ui.l5k', chosen);
+  });
+
+  await check('Devices: Upload applies the chosen file — it is on disk, the device runs it, OPC UA serves the new tags', async () => {
+    await pickDevice('UiDev');
+    await pg.locator('input[type=file]').setInputFiles({ name: 'plant-b.l5k', mimeType: 'text/plain', buffer: Buffer.from(B) });
+    await view.getByRole('button', { name: 'Upload', exact: true }).click();
+    await view.getByText('Uploaded and applied to UiDev').waitFor({ timeout: 20000 });
+    const onDisk = K.md5('UiDev.plant-b.l5k');
+    const current = await view.locator('.dm-device-info').innerText();
+    const tag = await until(async () => { const r = await read('UiDev', 'Reloaded_Tag'); return r.status === 'Good' && r; }, 20000);
+    return pass(onDisk === K.md5text(B) && tag && tag.value === 42 && /Current File\s*UiDev\.plant-b\.l5k/.test(current), JSON.stringify({ onDisk, want: K.md5text(B), tag, current }));
+  });
+
+  await check('Devices: an upload the gateway refuses shows the gateway\'s reason and leaves the device alone', async () => {
+    await pickDevice('UiDev');
+    const before = K.md5('UiDev.plant-b.l5k');
+    await pg.locator('input[type=file]').setInputFiles({ name: 'broken.l5k', mimeType: 'text/plain', buffer: Buffer.from('not an export') });
+    await view.getByRole('button', { name: 'Upload', exact: true }).click();
+    const err = await view.locator('.dm-upload-error').innerText({ timeout: 15000 });
+    await view.getByRole('button', { name: 'Clear' }).click();
+    return pass(/does not appear to be a valid RSLogix 5000 L5K export/.test(err) && K.md5('UiDev.plant-b.l5k') === before && K.md5('UiDev.broken.l5k') === '', err);
+  });
+
+  await check('Devices: File Versions lists the uploads and Revert (cancel, then confirm) restores the earlier file on disk', async () => {
+    await pickDevice('UiDev');
+    // a second upload under the same name makes a newer file with an older one behind it
+    const B2 = B + '\n(* second *)\n';
+    await K.upload(admin, 'UiDev', 'plant-b.l5k', B2);
+    await pickDevice('UiDev');
+    await view.getByText(/\d+ \/ 5 kept/).waitFor();
+    const rows = await view.locator('.dm-versions-row').count();
+    // the row to go back to is the snapshot of the first upload (B), recognised by its size
+    const older = view.locator('.dm-versions-row', { hasText: new RegExp(`\\b${Buffer.byteLength(B)}\\.0 B\\b`) }).getByRole('button', { name: 'Revert' });
+    await older.click();
+    await pg.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+    const afterCancel = K.md5('UiDev.plant-b.l5k');
+    await older.click();
+    await pg.getByRole('dialog').getByRole('button', { name: 'Revert', exact: true }).click();
+    await pg.getByRole('dialog').waitFor({ state: 'detached', timeout: 20000 });
+    const reverted = await until(async () => K.md5('UiDev.plant-b.l5k') === K.md5text(B), 15000);
+    return pass(rows === 3 && afterCancel === K.md5text(B2) && reverted, JSON.stringify({ rows, afterCancel, reverted }));
+  });
+
+  await check('Devices: Delete PLC File asks first, Cancel keeps it, Delete File removes the file and the tags and says the device stays', async () => {
+    await pickDevice('UiDev');
+    await view.getByRole('button', { name: 'Delete PLC File' }).click();
+    const dlg = pg.getByRole('dialog');
+    const text = await dlg.innerText();
+    await dlg.getByRole('button', { name: 'Cancel' }).click();
+    const kept = K.md5('UiDev.plant-b.l5k') !== '';
+    await view.getByRole('button', { name: 'Delete PLC File' }).click();
+    await dlg.getByRole('button', { name: 'Delete File' }).click();
+    await view.getByText(/The PLC file for UiDev was deleted\. The device is still configured/).waitFor({ timeout: 15000 });
+    const s = await K.statusOf(admin, 'UiDev');
+    const gone = await read('UiDev', 'Reloaded_Tag');
+    return pass(/Delete the PLC file UiDev\.plant-b\.l5k from device UiDev/.test(text) && /device stays configured/.test(text) && kept
+      && K.md5('UiDev.plant-b.l5k') === '' && s.hasFile === false && gone.status === 'BadNodeIdUnknown' && (await K.deviceNamed(admin, 'UiDev')) !== undefined,
+    JSON.stringify({ text, kept, s: s.status, gone: gone.status }));
+  });
+
+  await check('Devices: a device with no file has nothing to delete, and the empty-device list explains how to add one', async () => {
+    await pickDevice('UiEmpty');
+    const disabled = await view.getByRole('button', { name: 'Delete PLC File' }).isDisabled();
+    const info = await view.locator('.dm-device-info').innerText();
+    return pass(disabled && /No file loaded/.test(info), info.replace(/\n/g, ' | '));
+  });
+
+  // ── Tags ───────────────────────────────────────────────────────────────────────────────────────────────
+  await K.upload(admin, 'UiDev', 'plant-a.l5k', A);
+  await K.createDevice(admin, 'BigDev', { content: K.bigL5k(450), fname: 'big.l5k' });
+  await until(async () => (await K.statusOf(admin, 'BigDev')).status === 'Running', 30000);
+  const tbvDevice = pg.getByLabel('Device', { exact: true });
+  const pickTagDevice = async (n) => { await goto('Tags'); await tbvDevice.selectOption(n); await view.locator('.tbv-stats').waitFor({ timeout: 15000 }); };
+
+  await check('Tags: select a device, the tree shows its folders and the counts; expanding a folder lists its tags', async () => {
+    await pickTagDevice('UiDev');
+    const stats = await view.locator('.tbv-stats').innerText();
+    await view.locator('.tbv-folder', { hasText: 'Controller:Global' }).click();
+    await rowOf('Level_PV').waitFor();
+    const names = await view.locator('.tbv-tree-body .tbv-name-text').allInnerTexts();
+    return pass(/Tags:\s*10/.test(stats) && ['Level_PV', 'Setpoint', 'RO_Count'].every((n) => names.includes(n)), JSON.stringify({ stats, names }));
+  });
+
+  await check('Tags: Load more pages a folder of 450 tags, 200 at a time', async () => {
+    await pickTagDevice('BigDev');
+    await view.locator('.tbv-folder', { hasText: 'Controller:Global' }).click();
+    await view.getByText(/Load more \(200 \/ 450\)/).waitFor();
+    await view.getByText(/Load more \(200 \/ 450\)/).click();
+    await view.getByText(/Load more \(400 \/ 450\)/).waitFor();
+    await view.getByText(/Load more \(400 \/ 450\)/).click();
+    await rowOf('Bulk_449').waitFor();
+    const n = await view.locator('.tbv-tree-body .tbv-name-text').filter({ hasText: /^Bulk_/ }).count();
+    return pass(n === 450, `Bulk_ rows shown: ${n}`);
+  });
+
+  await check('Tags: flat view lists every tag with its path, and Search narrows it', async () => {
+    await pickTagDevice('UiDev');
+    await view.getByTitle('Flat view').click();
+    await rowOf('Level_PV').waitFor();
+    const all = await view.locator('.tbv-tree-body .tbv-name-text').count();
+    await pg.getByLabel('Search tags').fill('count');
+    await rowOf('Batch_Count').waitFor();
+    await until(async () => (await view.locator('.tbv-tree-body .tbv-name-text').count()) < all, 10000);
+    const hits = (await view.locator('.tbv-tree-body .tbv-name-text').allInnerTexts()).sort();
+    const none = await (async () => { await pg.getByLabel('Search tags').fill('zzzz-no-such'); return view.getByText('No tags match your search').waitFor({ timeout: 10000 }).then(() => true, () => false); })();
+    await pg.getByLabel('Search tags').fill('');
+    return pass(all === 10 && hits.every((h) => /count/i.test(h)) && hits.length === 3 && none, JSON.stringify({ all, hits, none }));
+  });
+
+  await check('Tags: Live shows the value a real client reads, and keeps following a simulated tag; switching it off stops the updates', async () => {
+    await pickTagDevice('UiDev');
+    await view.getByTitle('Flat view').click();
+    await rowOf('Sim_Ramp').waitFor();
+    await rowOf('Level_PV').locator('.tbv-value').waitFor();
+    await K.post(admin, '/device/UiDev/tag/simulate', { tagPath: 'Controller:Global/Sim_Ramp', enabled: true, pattern: 'ramp' });
+    await view.getByTitle('Enable live updates').click();
+    await view.getByText('LIVE', { exact: true }).waitFor();
+    const lvl = await until(async () => (await rowOf('Level_PV').locator('.tbv-value').innerText()) === '12.50', 10000);
+    const v1 = Number(await rowOf('Sim_Ramp').locator('.tbv-value').innerText());
+    const moved = await until(async () => Number(await rowOf('Sim_Ramp').locator('.tbv-value').innerText()) !== v1, 10000);
+    await view.getByTitle('Disable live updates').click();
+    await sleep(1500);
+    const s1 = await rowOf('Sim_Ramp').locator('.tbv-value').innerText(); await sleep(2500);
+    const s2 = await rowOf('Sim_Ramp').locator('.tbv-value').innerText();
+    await K.post(admin, '/device/UiDev/tag/simulate', { tagPath: 'Controller:Global/Sim_Ramp', enabled: false });
+    return pass(lvl && moved && s1 === s2, JSON.stringify({ lvl, v1, moved, s1, s2 }));
+  });
+
+  await check('Tags: Write opens a dialog; Cancel changes nothing, Write sets the value a real client then reads', async () => {
+    await pickTagDevice('UiDev');
+    await view.getByTitle('Flat view').click();
+    await rowOf('Setpoint').getByTitle('Write value').click();
+    const dlg = pg.getByRole('dialog');
+    await dlg.locator('#tbv-write-value').fill('77.25');
+    await dlg.getByRole('button', { name: 'Cancel' }).click();
+    const unchanged = near((await read('UiDev', 'Setpoint')).value, 50);
+    await rowOf('Setpoint').getByTitle('Write value').click();
+    await dlg.locator('#tbv-write-value').fill('77.25');
+    await dlg.getByRole('button', { name: 'Write', exact: true }).click();
+    await dlg.waitFor({ state: 'detached', timeout: 10000 });
+    const after = await read('UiDev', 'Setpoint');
+    return pass(unchanged && near(after.value, 77.25) && after.type === 'Float', JSON.stringify({ unchanged, after }));
+  });
+
+  await check('Tags: a write the gateway refuses stays open and says why (read-only tag, text for a number)', async () => {
+    await pickTagDevice('UiDev');
+    await view.getByTitle('Flat view').click();
+    const dlg = pg.getByRole('dialog');
+    await rowOf('RO_Count').getByTitle('Write value').click();
+    await dlg.locator('#tbv-write-value').fill('9');
+    await dlg.getByRole('button', { name: 'Write', exact: true }).click();
+    const ro = await dlg.getByRole('alert').innerText({ timeout: 10000 });
+    await dlg.getByRole('button', { name: 'Cancel' }).click();
+    await rowOf('Setpoint').getByTitle('Write value').click();
+    await dlg.locator('#tbv-write-value').fill('abc');
+    await dlg.getByRole('button', { name: 'Write', exact: true }).click();
+    const bad = await dlg.getByRole('alert').innerText({ timeout: 10000 });
+    await dlg.getByRole('button', { name: 'Cancel' }).click();
+    const [roV, sp] = [await read('UiDev', 'RO_Count'), await read('UiDev', 'Setpoint')];
+    return pass(/The value was not written\. Tag .* is read-only/.test(ro) && /'abc' is not a valid REAL value\. Enter a number/.test(bad) && roV.value === 5 && sp.type === 'Float' && near(sp.value, 77.25),
+      JSON.stringify({ ro, bad, roV, sp }));
+  });
+
+  await check('Tags: the lightning button starts and stops simulation of one tag, and the tag moves on the OPC UA server', async () => {
+    await pickTagDevice('UiDev');
+    await view.getByTitle('Flat view').click();
+    await rowOf('Sim_Ramp').getByTitle('Simulate tag').click();
+    await rowOf('Sim_Ramp').locator('.tbv-sim-badge').waitFor();
+    const listed = (await K.get(admin, '/device/UiDev/tags/simulated')).json.simulatedTags.map((t) => t.path);
+    const seen = await K.opc(C, (o) => o.monitor(K.node('UiDev', 'Sim_Ramp'), 3500));
+    await rowOf('Sim_Ramp').getByTitle('Stop simulation').click();
+    await until(async () => (await rowOf('Sim_Ramp').locator('.tbv-sim-badge').count()) === 0, 10000);
+    const after = (await K.get(admin, '/device/UiDev/tags/simulated')).json.count;
+    return pass(listed.length === 1 && listed[0] === 'Controller:Global/Sim_Ramp' && new Set(seen).size >= 3 && after === 0, JSON.stringify({ listed, seen: seen.slice(0, 6), after }));
+  });
+
+  await check('Tags: Copy path puts the tag path on the clipboard', async () => {
+    await pickTagDevice('UiDev');
+    await view.getByTitle('Flat view').click();
+    await rowOf('Batch_Count').getByTitle('Copy path').click();
+    await pg.getByText('Path copied').waitFor();
+    const clip = await pg.evaluate(() => navigator.clipboard.readText());
+    return pass(clip === 'Controller:Global/Batch_Count', clip);
+  });
+
+  await check('Tags: Refresh picks up a change made outside the page', async () => {
+    await pickTagDevice('UiDev');
+    await view.getByTitle('Flat view').click();
+    await rowOf('Batch_Count').waitFor();
+    await K.post(admin, '/device/UiDev/tag/write', { tagPath: 'Controller:Global/Batch_Count', value: '321', dataType: 'DINT' });
+    await view.getByTitle('Refresh').click();
+    const ok = await until(async () => (await rowOf('Batch_Count').locator('.tbv-value').innerText()) === '321', 10000);
+    return pass(ok, 'Batch_Count shown after refresh');
+  });
+
+  // ── Simulation ─────────────────────────────────────────────────────────────────────────────────────────
+  const card = (n) => pg.locator('.sim-device-card', { hasText: n });
+  const simList = async () => (await K.get(admin, '/device/UiDev/tags/simulated')).json;
+  // leave the page first so the device card starts collapsed, whatever an earlier check did to it
+  const openSimDevice = async (n) => { await goto('Dashboard'); await goto('Simulation'); await card(n).locator('.sim-device-header').click(); };
+
+  await check('Simulation: devices list with their state, a device without simulation says how to switch it on, refresh works', async () => {
+    await goto('Simulation');
+    await pg.getByTitle('Refresh devices').click();
+    await card('UiDev').waitFor();
+    await card('UiEmpty').locator('.sim-device-header').click();
+    const note = await card('UiEmpty').locator('.sim-device-notice').innerText();
+    return pass(/Simulation is switched off for this device\. Open Connections .* Enable Simulation/s.test(note), note);
+  });
+
+  await check('Simulation: Enable All and Disable All start and stop every writable tag, and the values move', async () => {
+    await openSimDevice('UiDev');
+    await card('UiDev').getByRole('button', { name: 'Enable All' }).click();
+    await card('UiDev').getByText(/9 tags simulating/).waitFor({ timeout: 10000 });
+    const seen = await K.opc(C, (o) => o.monitor(K.node('UiDev', 'Sim_Sine'), 3500));
+    await card('UiDev').getByRole('button', { name: 'Disable All' }).click();
+    await card('UiDev').getByText(/0 tags simulating/).waitFor({ timeout: 10000 });
+    return pass((await simList()).count === 0 && new Set(seen).size >= 3, JSON.stringify({ seen: seen.slice(0, 6) }));
+  });
+
+  await check('Simulation: Start Programs / Start Global and their Stop buttons act on the right scope', async () => {
+    await openSimDevice('UiDev');
+    await card('UiDev').getByRole('button', { name: 'Start Programs' }).click();
+    await card('UiDev').getByText(/2 tags simulating/).waitFor({ timeout: 10000 });
+    const p = (await simList()).simulatedTags.map((t) => t.path).sort();
+    await card('UiDev').getByRole('button', { name: 'Stop Programs' }).click();
+    await card('UiDev').getByText(/0 tags simulating/).waitFor({ timeout: 10000 });
+    await card('UiDev').getByRole('button', { name: 'Start Global' }).click();
+    await card('UiDev').getByText(/7 tags simulating/).waitFor({ timeout: 10000 });
+    const g = (await simList()).simulatedTags.map((t) => t.path);
+    await card('UiDev').getByRole('button', { name: 'Stop Global' }).click();
+    await card('UiDev').getByText(/0 tags simulating/).waitFor({ timeout: 10000 });
+    return pass(JSON.stringify(p) === JSON.stringify(['Programs/MainProgram/LocalCount', 'Programs/MainProgram/LocalFlag'])
+      && g.length === 7 && g.every((x) => x.startsWith('Controller:Global/')) && (await simList()).count === 0, JSON.stringify({ p, g }));
+  });
+
+  await check('Simulation: the stop button beside a simulated tag stops just that tag', async () => {
+    await K.post(admin, '/device/UiDev/simulation/scope', { scope: 'Programs', enabled: true });
+    await openSimDevice('UiDev');
+    await card('UiDev').getByText('LocalCount').waitFor();
+    await card('UiDev').locator('.sim-tag-item', { hasText: 'LocalCount' }).getByTitle('Stop simulation for this tag').click();
+    await until(async () => (await simList()).count === 1, 10000);
+    const left = (await simList()).simulatedTags.map((t) => t.path);
+    await K.post(admin, '/device/UiDev/simulation/all', { enabled: false });
+    return pass(JSON.stringify(left) === JSON.stringify(['Programs/MainProgram/LocalFlag']), JSON.stringify(left));
+  });
+
+  await check('Simulation: when the gateway refuses or cannot be reached the page says what happened and keeps its place', async () => {
+    await openSimDevice('UiDev');
+    await card('UiDev').getByRole('button', { name: 'Enable All' }).waitFor();
+    // the gateway answers 409 for a device whose simulation setting was switched off after the page loaded
+    await K.editDevice(admin, 'UiDev', (st) => { st.simulation.enabled = false; });
+    await until(async () => (await K.deviceNamed(admin, 'UiDev')).simulationEnabled === false, 20000);
+    await card('UiDev').getByRole('button', { name: 'Enable All' }).click();
+    const refused = await card('UiDev').getByRole('alert').innerText({ timeout: 10000 });
+    const stillThere = await card('UiDev').getByRole('button', { name: 'Enable All' }).isVisible();
+    await K.editDevice(admin, 'UiDev', (st) => { st.simulation.enabled = true; });
+    await until(async () => (await K.deviceNamed(admin, 'UiDev')).simulationEnabled === true, 20000);
+    await pg.route('**/data/logixemulator/devices', (r) => r.abort());
+    await pg.getByTitle('Refresh devices').click();
+    const down = await pg.getByText(/Could not load the device list\. Could not reach the gateway/).waitFor({ timeout: 15000 }).then(() => true, () => false);
+    await pg.unroute('**/data/logixemulator/devices');
+    await pg.getByRole('button', { name: 'Retry' }).click();
+    const back = await card('UiDev').waitFor({ timeout: 15000 }).then(() => true, () => false);
+    return pass(/Enable Simulation/.test(refused) && stillThere && down && back, JSON.stringify({ refused, stillThere, down, back }));
+  });
+
+  await K.dropDevice(admin, 'UiDev');
+  await K.dropDevice(admin, 'UiEmpty');
+  await K.dropDevice(admin, 'BigDev');
+};

@@ -297,13 +297,27 @@ public class DeviceController {
                 .put("name", device.getName())
                 .put("status", device.getStatus())
                 .put("enabled", config.general().enabled())
-                .put("fileName", config.parser().fileName())
+                .put("fileName", currentFileName(device))
                 .put("parserType", config.parser().parserType().getDisplayName())
                 .put("simulationEnabled", config.simulation().enabled())
                 .put("simulating", device.isSimulating()));
         }
 
         return result.put("success", true).put("devices", devices).put("count", devices.length());
+    }
+
+    /**
+     * The name of the file the device is actually running, or empty when it has none. The configured
+     * file name only records what the device was created with; an upload or a revert changes the file
+     * on disk and leaves that setting alone, so it must not be shown as "the current file".
+     */
+    private String currentFileName(LogixEmulatorDevice device) {
+        String path = deviceManager.getDeviceFilePath(device);
+        if (path == null || path.isEmpty()) {
+            return "";
+        }
+        File f = new File(path);
+        return f.exists() ? f.getName() : "";
     }
 
     public JSONObject handleDeviceStatus(RequestContext ctx, HttpServletResponse resp) throws JSONException {
@@ -340,7 +354,7 @@ public class DeviceController {
         return result.put("success", true)
             .put("deviceName", deviceName)
             .put("status", device.getStatus())
-            .put("fileName", config.parser().fileName())
+            .put("fileName", hasFile ? file.getName() : "")
             .put("hasFile", hasFile)
             .put("fileSize", hasFile ? file.length() : 0)
             .put("lastModified", hasFile ? file.lastModified() : 0)

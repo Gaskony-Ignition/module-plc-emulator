@@ -58,7 +58,7 @@ public class TagController {
 
     /**
      * Get tags from device with pagination support.
-     * Query parameters: path, depth, offset, limit, flat
+     * Query parameters: path, depth, offset, limit, flat, search (flat only: keeps tags whose path contains the text)
      */
     public JSONObject handleGetTags(RequestContext ctx, HttpServletResponse resp) throws JSONException {
         try {
@@ -93,6 +93,7 @@ public class TagController {
         int offset = parseIntParam(ctx, "offset", 0);
         int limit = Math.min(parseIntParam(ctx, "limit", 100), 500);
         boolean flat = "true".equals(ctx.getRequest().getParameter("flat"));
+        String search = ctx.getRequest().getParameter("search");
 
         LogixEmulatorDevice device = deviceOpt.get();
 
@@ -116,8 +117,8 @@ public class TagController {
             boolean hasMore;
 
             if (flat) {
-                tags = builder.getFlatTags(parentPath, offset, limit);
-                totalAtLevel = builder.getTotalFlatCount(parentPath);
+                tags = builder.getFlatTags(parentPath, offset, limit, search);
+                totalAtLevel = builder.getTotalFlatCount(parentPath, search);
                 hasMore = (offset + limit) < totalAtLevel;
             } else {
                 tags = builder.getChildrenOf(parentPath, depth, offset, limit);
