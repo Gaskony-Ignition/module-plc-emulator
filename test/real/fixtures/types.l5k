@@ -15,6 +15,7 @@ CONTROLLER TypesCtl (ProcessorType := "1756-L83E")
 		T_ULINT : ULINT (RADIX := Decimal) := 12;
 		T_REAL : REAL (RADIX := Float) := 1.5;
 		T_SINT_NODEFAULT : SINT (RADIX := Decimal);
+		T_SINT_BIG : SINT (RADIX := Decimal) := 200;
 		Sim_SINT : SINT (RADIX := Decimal) := 0;
 		Sim_INT : INT (RADIX := Decimal) := 0;
 		T_STR : STRING (RADIX := ASCII) := [5,'hello$00$00$00$00$00$00$00$00$00$00$00$00$00$00$00'];

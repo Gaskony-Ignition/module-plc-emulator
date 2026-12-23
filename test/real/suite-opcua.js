@@ -81,7 +81,7 @@ module.exports = async function opcua(C) {
   await until(async () => (await K.statusOf(admin, TYP)).status === 'Running', 30000);
 
   await check('Read: for every atomic type the value is served as the type the node declares, and writing back the type that was read is accepted', async () => {
-    const names = ['T_BOOL', 'T_SINT', 'T_INT', 'T_DINT', 'T_LINT', 'T_USINT', 'T_UINT', 'T_UDINT', 'T_ULINT', 'T_REAL', 'T_SINT_NODEFAULT', 'T_STR.DATA[0]', 'T_STR.LEN', 'Arr_DINT[0]', 'Arr_REAL[0]'];
+    const names = ['T_BOOL', 'T_SINT', 'T_INT', 'T_DINT', 'T_LINT', 'T_USINT', 'T_UINT', 'T_UDINT', 'T_ULINT', 'T_REAL', 'T_SINT_NODEFAULT', 'T_SINT_BIG', 'T_STR.DATA[0]', 'T_STR.LEN', 'Arr_DINT[0]', 'Arr_REAL[0]'];
     const out = await K.opc(C, async (o) => {
       const rows = [];
       for (const n of names) {
@@ -94,7 +94,7 @@ module.exports = async function opcua(C) {
     const DT = { Boolean: 1, SByte: 2, Byte: 3, Int16: 4, UInt16: 5, Int32: 6, UInt32: 7, Int64: 8, UInt64: 9, Float: 10, Double: 11, String: 12 };
     const bad = out.filter(({ r, back }) => r.status !== 'Good' || DT[r.type] !== r.typeId || (back !== 'n/a' && back !== 'Good')).map(({ n, r, back }) => ({ n, type: r.type, typeId: r.typeId, back }));
     const v = Object.fromEntries(out.map(({ n, r }) => [n, r.value]));
-    return pass(bad.length === 0 && out.find((x) => x.n === 'T_SINT').r.type === 'SByte' && v.T_BOOL === true && v.T_SINT === 5 && v.T_INT === 6 && v.T_DINT === 7 && v.T_REAL === 1.5 && v.T_SINT_NODEFAULT === 0,
+    return pass(bad.length === 0 && out.find((x) => x.n === 'T_SINT').r.type === 'SByte' && v.T_BOOL === true && v.T_SINT === 5 && v.T_INT === 6 && v.T_DINT === 7 && v.T_REAL === 1.5 && v.T_SINT_NODEFAULT === 0 && v.T_SINT_BIG === 0, // 200 does not fit a SINT: refused, the tag takes its default
       JSON.stringify({ bad, v }));
   });
 
