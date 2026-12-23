@@ -188,6 +188,8 @@ module.exports = async function ui(C) {
     await K.upload(admin, 'UiDev', 'plant-b.l5k', B2);
     await view.getByTitle('Refresh').click(); // Refresh re-reads the versions too
     await view.getByText(/\d+ \/ 5 kept/).waitFor();
+    const listed = (await K.get(admin, '/device/UiDev/versions')).json.versions;
+    await until(async () => (await view.locator('.dm-versions-row').count()) === listed.length, 10000, 200);
     const rows = await view.locator('.dm-versions-row').count();
     // the list is newest first (the file in use, then snapshots), so the last row is the snapshot of the first upload (B)
     const older = view.locator('.dm-versions-row').last().getByRole('button', { name: 'Revert' });
@@ -198,7 +200,7 @@ module.exports = async function ui(C) {
     await pg.getByRole('dialog').getByRole('button', { name: 'Revert', exact: true }).click();
     await pg.getByRole('dialog').waitFor({ state: 'detached', timeout: 20000 });
     const reverted = await until(async () => K.md5('UiDev.plant-b.l5k') === K.md5text(B), 15000);
-    return pass(rows === 3 && afterCancel === K.md5text(B2) && reverted, JSON.stringify({ rows, afterCancel, reverted, versions: (await K.get(admin, '/device/UiDev/versions')).json.versions }));
+    return pass(rows === 3 && afterCancel === K.md5text(B2) && reverted, JSON.stringify({ rows, listedBeforeRevert: listed, afterCancel, reverted }));
   });
 
   await check('Devices: Delete PLC File asks first, Cancel keeps it, Delete File removes the file and the tags and says the device stays', async () => {
