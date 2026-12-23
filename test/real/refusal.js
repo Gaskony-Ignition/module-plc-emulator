@@ -15,18 +15,18 @@ R.withGateway(async ({ url, password, file }) => {
   await s.pg.getByText('Logix PLC Emulator').first().waitFor({ timeout: 30000 }).catch(() => {});
   const text = (await s.pg.locator('body').innerText()).replace(/\s+/g, ' ');
   const i = text.indexOf('Logix PLC Emulator');
-  const row = i < 0 ? '(not listed)' : text.slice(i, i + 90);
+  const row = i < 0 ? '(not listed)' : text.slice(i, i + 60);
   const health = await s.ctx.request.get(url + '/data/logixemulator/health', { failOnStatusCode: false });
   await s.ctx.close(); await L.close();
   const logs = R.sh('docker', ['logs', R.NAME], { allowFail: true }).split('\n')
-    .filter((l) => /logixemulator|Logix PLC Emulator/i.test(l) && /requires|compatib|version/i.test(l)).map((l) => l.trim().slice(0, 400));
+    .filter((l) => /Module "Logix PLC Emulator" requires Ignition .* is not compatible with Ignition/.test(l)).map((l) => l.trim().slice(0, 400));
   console.log(`installed ${path.basename(file)} on ${R.IMAGE}`);
   console.log(`Modules page (${page}): "${row}"`);
   console.log(`module route /data/logixemulator/health -> ${health.status()}`);
-  console.log('gateway log lines on the module and its version:\n' + (logs.length ? logs.slice(-4).map((l) => '  ' + l).join('\n') : '  (none)'));
+  console.log('gateway log lines refusing the module:\n' + (logs.length ? logs.slice(-4).map((l) => '  ' + l).join('\n') : '  (none)'));
   const running = health.status() === 200 || /\brunning\b|\bactive\b/i.test(row);
   const said = logs.length > 0;
   const ok = !running && said;
-  console.log(`${ok ? 'PASS' : 'FAIL'}  ${R.IMAGE} ${running ? 'RUNS the wrong file' : 'does not run the wrong file'}${said ? ', and its log says why' : ', but its log gives no reason'}`);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${R.IMAGE} ${running ? 'RUNS the wrong file' : 'does not run the wrong file'}; ${said ? 'its log refuses it for its version' : 'its log has no version refusal'}`);
   return ok ? 0 : 1;
 }, { wrong: true }).then((c) => process.exit(c), (e) => { console.error(e); process.exit(1); });
