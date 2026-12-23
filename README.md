@@ -40,7 +40,7 @@ The screenshots are of a synthetic demo plant (`test/real/fixtures/demo-plant.l5
 
 1. **Install.** Platform → System → Modules → *Install or Upgrade Module*, and pick the `.modl` for your
    gateway: `LogixPLCEmulator-<version>.modl` is for Ignition 8.3, `LogixPLCEmulator-<version>-ignition2027.modl`
-   for Ignition 2027 (same code). Each release carries both files; to build the 2027 file yourself, run `./gradlew build -Ptarget2027`. Ignition 2027 is a beta (pre-release) from Inductive Automation: the 2027 file is tested on 2027.2.0-beta4 only and may need rebuilding for the final 2027 release. A gateway refuses the other version's file: the module
+   for Ignition 2027 (same code). Each release from 11.2.1 carries both files; to build the 2027 file yourself, run `./gradlew build -Ptarget2027`. Ignition 2027 is a beta (pre-release) from Inductive Automation: the 2027 file is tested on 2027.2.0-beta4 only and may need rebuilding for the final 2027 release. A gateway refuses the other version's file: the module
    shows *Faulted* and the log says it "requires Ignition … and is not compatible".
    (An unsigned build also needs the gateway started with `-Dignition.allowunsignedmodules=true`
    and its certificate trusted on the commissioning page.)

@@ -22,7 +22,7 @@ web UI tests (Vitest), and writes the module to `build/`:
 
 That is the file for Ignition 8.3 (`requiredIgnitionVersion` 8.3.0). `./gradlew build -Ptarget2027` writes the file for
 Ignition 2027 from the same code and jars, `LogixPLCEmulator-<version>-ignition2027.unsigned.modl` (and `….modl` when signed),
-whose `module.xml` requires 2027.2.0. Each gateway refuses the other version's file. Each release carries both files; build the
+whose `module.xml` requires 2027.2.0. Each gateway refuses the other version's file. Each release from 11.2.1 carries both files; build the
 2027 file this way. Ignition 2027 is a beta (pre-release) from Inductive Automation: the 2027 file is tested on 2027.2.0-beta4 only and may need rebuilding for the final 2027 release.
 
 `./gradlew build` does not run the real-gateway suite; run it separately from `test/real`
