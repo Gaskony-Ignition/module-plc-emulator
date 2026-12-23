@@ -186,7 +186,7 @@ module.exports = async function ui(C) {
     // a second upload under the same name makes a newer file with an older one behind it
     const B2 = B + '\n(* second *)\n';
     await K.upload(admin, 'UiDev', 'plant-b.l5k', B2);
-    await pickDevice('UiDev');
+    await view.getByTitle('Refresh').click(); // Refresh re-reads the versions too
     await view.getByText(/\d+ \/ 5 kept/).waitFor();
     const rows = await view.locator('.dm-versions-row').count();
     // the list is newest first (the file in use, then snapshots), so the last row is the snapshot of the first upload (B)
@@ -198,7 +198,7 @@ module.exports = async function ui(C) {
     await pg.getByRole('dialog').getByRole('button', { name: 'Revert', exact: true }).click();
     await pg.getByRole('dialog').waitFor({ state: 'detached', timeout: 20000 });
     const reverted = await until(async () => K.md5('UiDev.plant-b.l5k') === K.md5text(B), 15000);
-    return pass(rows === 3 && afterCancel === K.md5text(B2) && reverted, JSON.stringify({ rows, afterCancel, reverted }));
+    return pass(rows === 3 && afterCancel === K.md5text(B2) && reverted, JSON.stringify({ rows, afterCancel, reverted, versions: (await K.get(admin, '/device/UiDev/versions')).json.versions }));
   });
 
   await check('Devices: Delete PLC File asks first, Cancel keeps it, Delete File removes the file and the tags and says the device stays', async () => {
@@ -469,10 +469,14 @@ module.exports = async function ui(C) {
     await rowOf('Setpoint').getByTitle('Write value').click(); await pg.getByRole('dialog').waitFor(); await look('Tags: write dialog');
     await pg.keyboard.press('Escape');
     await openSimDevice('UiDev'); await card('UiDev').getByRole('button', { name: 'Enable All' }).waitFor(); await look('Simulation (device open)');
-    await card('UiDev').getByRole('button', { name: 'Enable All' }).click(); await card('UiDev').getByText(/tags simulating/).waitFor(); await look('Simulation (tags listed)');
+    await card('UiDev').getByRole('button', { name: 'Start Programs' }).click(); await card('UiDev').getByText(/2 tags simulating/).waitFor(); await look('Simulation (two tags listed)');
+    // with every tag simulating the list is long on purpose: it is the one bounded, scrolling list, and nothing else scrolls
+    await card('UiDev').getByRole('button', { name: 'Enable All' }).click(); await card('UiDev').getByText(/9 tags simulating/).waitFor();
+    const longList = await scrollProblems();
     await K.post(admin, '/device/UiDev/simulation/all', { enabled: false });
     const bad = Object.entries(found).filter(([, v]) => v.length);
-    return pass(bad.length === 0, JSON.stringify(Object.fromEntries(bad)));
+    const onlyList = longList.length === 1 && /^div\.sim-tag-list-body scrolls vertically/.test(longList[0]);
+    return pass(bad.length === 0 && onlyList, JSON.stringify({ bad: Object.fromEntries(bad), longList }));
   });
 
   await K.dropDevice(admin, 'UiDev');

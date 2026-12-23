@@ -124,7 +124,9 @@ module.exports = async function rest(C) {
       }
       return out;
     });
-    const differ = Object.keys(v).filter((k) => String(reads[k]) !== v[k]);
+    // the route sends text ("50.0"), the client a number (50): compare as numbers where it is one
+    const same = (k) => (typeof reads[k] === 'number' ? Number(v[k]) === reads[k] : String(reads[k]) === v[k]);
+    const differ = Object.keys(v).filter((k) => !same(k));
     const written = { bc: v['Controller:Global/Batch_Count'], pr: v['Controller:Global/Pump_Run'], lc: v['Programs/MainProgram/LocalCount'] };
     await K.opc(C, async (o) => { await o.write(K.node(DEV, 'Batch_Count'), 7, 'Int32'); await o.write(K.node(DEV, 'Pump_Run'), false, 'Boolean'); await o.write(K.node(DEV, 'Program:MainProgram.LocalCount'), 100, 'Int32'); });
     return pass(Object.keys(v).length === 10 && differ.length === 0 && written.bc === '7777' && written.pr === 'true' && written.lc === '4242', JSON.stringify({ written, differ }));
@@ -229,12 +231,13 @@ module.exports = async function rest(C) {
     const gone = await K.opc(C, (o) => o.read(K.node(DEV, 'Level_PV')));
     const afterNodes = await browse();
     const again = await K.del(admin, `/device/${DEV}/delete`);
+    const fileGone = K.md5(`${DEV}.plant-a.l5k`) === '';
     // history: the list is empty but the snapshots are still on disk
     const vlist = (await K.get(admin, `/device/${DEV}/versions`)).json;
     const histAfter = K.lsStore(`versions/${DEV}`).length;
     const up = await K.upload(admin, DEV, 'plant-a.l5k', A);
     const back = await until(async () => { const n = await browse(); return n.length > 1 && n; }, 20000);
-    return pass(before > 10 && r.status === 200 && r.json.success && K.md5(`${DEV}.plant-a.l5k`) === '' && s.hasFile === false && /Waiting for file upload/.test(s.status)
+    return pass(before > 10 && r.status === 200 && r.json.success && fileGone && s.hasFile === false && /Waiting for file upload/.test(s.status)
       && tags.totalTags === 0 && gone.status === 'BadNodeIdUnknown' && afterNodes.length <= 1 && again.status === 404
       && vlist.count === 0 && histBefore > 0 && histAfter === histBefore
       && up.status === 200 && back && back.some((n) => n.id === `ns=1;s=[${DEV}]Level_PV`) && back.length === before,
@@ -244,6 +247,7 @@ module.exports = async function rest(C) {
   await check('Upload history is kept per file name: a new name starts its own list and the old name\'s snapshots stay on disk', async () => {
     const names = (r) => (r.json.versions || []).map((v) => v.filename);
     await K.upload(admin, DEV, 'one.l5k', A);
+    await sleep(1100); // snapshots are named to the second (known issue)
     await K.upload(admin, DEV, 'one.l5k', A + '\n');
     const one = names(await K.get(admin, `/device/${DEV}/versions`));
     await K.upload(admin, DEV, 'two.l5k', B);

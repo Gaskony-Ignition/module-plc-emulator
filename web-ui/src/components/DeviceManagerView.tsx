@@ -97,6 +97,7 @@ function DeviceManagerView() {
     await loadDevices()
     if (selectedDevice) {
       await loadDeviceStatus(selectedDevice)
+      setVersionsRefreshKey((k) => k + 1)
     }
     setRefreshing(false)
   }
