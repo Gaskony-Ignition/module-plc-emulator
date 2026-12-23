@@ -41,7 +41,7 @@ describe('SimulationView', () => {
     mockGateway({ ...defaultRoutes(), '/devices': () => jsonResponse({ success: false }, 500) })
     render(<SimulationView />)
 
-    expect(await screen.findByText('Failed to load devices')).toBeInTheDocument()
+    expect(await screen.findByText(/Could not load the device list\. The gateway answered HTTP 500/)).toBeInTheDocument()
   })
 
   it('lists simulated tags for a device and Enable All POSTs {enabled: true}', async () => {
@@ -72,7 +72,7 @@ describe('SimulationView', () => {
 
     fireEvent.click(await screen.findByText('Packaging_PLC'))
     expect(
-      await screen.findByText('Simulation is not enabled for this device. Enable it in the device configuration settings.')
+      await screen.findByText(/Simulation is switched off for this device\. Open Connections/)
     ).toBeInTheDocument()
   })
 })

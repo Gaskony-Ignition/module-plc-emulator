@@ -53,7 +53,7 @@ import static com.inductiveautomation.logixemulator.gateway.parser.DataTypeUtils
  *       exclude it) hard-fails loudly (§5.1 tripwire) instead of silently emitting a pseudo-tag.</li>
  * </ol>
  *
- * <p>Output is the same vendor-neutral parsed-tag JSON model {@link L5XParser} produces
+ * <p>Output is the same vendor-neutral parsed-tag JSON model the former L5X parser produces
  * ({@code global_tags}/{@code programs[].tags}/{@code udt_members}/{@code read_only}/...) - zero
  * changes are required to {@code AddressSpaceBuilder} or the {@code address} package.
  */
@@ -1458,7 +1458,7 @@ public class L5KParser implements PLCParser {
          *  must be excluded from the definition entirely (an InOut parameter - ADDRESSING.md
          *  §3.3: "InOut parameters are references, not backing-tag members"). ExternalAccess=None
          *  members ARE kept (marked hidden) so {@link #expandIfKnownType} can skip them per
-         *  instance, mirroring how {@link L5XParser} treats UDT/AOI members. */
+         *  instance, mirroring how the former L5X parser treats UDT/AOI members. */
         static JsonObject buildAoiMember(TagLineShape shape, boolean isParameter, Counters counters,
                                           String fileName, int lineNo) {
             if (shape == null || shape.alias) {
@@ -1559,12 +1559,12 @@ public class L5KParser implements PLCParser {
                     && typeDefs.containsKey(memberType)) {
                     expandRecursive(member, typeDefs.get(memberType), typeDefs, depth + 1);
                 } else {
-                    // Align with L5XParser.expandUdtInstance, which sets a type-appropriate
+                    // Align with the former L5X parser, which sets a type-appropriate
                     // default initial_value on every atomic (non-expanding) leaf member so both
                     // formats feed AddressSpaceBuilder/getInitialValue() the same shape.
-                    // (L5XParser.expandUdtInstance does not itself propagate a "usage" marker
+                    // (the former L5X parser does not itself propagate a "usage" marker
                     // onto per-instance expanded members either - the "usage":"Local" annotation
-                    // L5XParser.parseAOI adds lives only on the AOI
+                    // the former L5X parser adds lives only on the AOI
                     // TYPE DEFINITION's LocalTag entries (aois[].members[]), never on an
                     // instance's udt_members, in either parser, and AddressSpaceBuilder does not
                     // consume "usage" at all - so no usage marker is fabricated here; doing so

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import {
-  LayoutDashboard, HardDrive, Tag, Activity, Zap,
-  ChevronLeft, ChevronRight, ExternalLink
+  LayoutDashboard, HardDrive, Tag, Zap,
+  ChevronLeft, ChevronRight
 } from 'lucide-react'
 import './Sidebar.css'
 
@@ -16,15 +16,13 @@ interface NavItem {
   label: string
   icon: React.ComponentType<{ size?: number | string }>
   enabled: boolean
-  beta?: boolean
 }
 
 const navItems: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, enabled: true },
   { id: 'devices', label: 'Devices', icon: HardDrive, enabled: true },
   { id: 'tags', label: 'Tags', icon: Tag, enabled: true },
-  { id: 'simulation', label: 'Simulation', icon: Zap, enabled: true, beta: true },
-  { id: 'diagnostics', label: 'Diagnostics', icon: Activity, enabled: true },
+  { id: 'simulation', label: 'Simulation', icon: Zap, enabled: true },
 ]
 
 const STORAGE_KEY = 'logix-sidebar-collapsed'
@@ -86,11 +84,10 @@ function Sidebar({ activeView, onNavigate, moduleVersion }: SidebarProps) {
               </span>
               <span className="nav-sidebar-item-label">
                 {item.label}
-                {item.beta && <span className="nav-sidebar-beta-badge">Beta</span>}
               </span>
               {(isCollapsed || !item.enabled) && (
                 <span className="nav-sidebar-tooltip">
-                  {item.enabled ? `${item.label}${item.beta ? ' (Beta)' : ''}` : `${item.label} - Coming Soon`}
+                  {item.label}
                 </span>
               )}
             </button>
@@ -103,16 +100,6 @@ function Sidebar({ activeView, onNavigate, moduleVersion }: SidebarProps) {
           <span className="nav-sidebar-version-text">v{moduleVersion}</span>
         </div>
       )}
-
-      <button
-        className="nav-sidebar-dedicated-btn"
-        onClick={() => window.open('/res/logixemulator/standalone.html', '_blank')}
-        title="Open dedicated full-page view"
-        aria-label="Open dedicated full-page view"
-      >
-        <ExternalLink size={14} />
-        <span className="nav-sidebar-dedicated-label">Dedicated Page</span>
-      </button>
 
       <button
         className="nav-sidebar-toggle"

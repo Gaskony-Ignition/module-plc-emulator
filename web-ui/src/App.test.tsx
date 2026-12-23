@@ -34,7 +34,6 @@ describe('App', () => {
     ['Devices', 'Device Manager'],
     ['Tags', 'Tag Browser'],
     ['Simulation', 'Simulation Control'],
-    ['Diagnostics', 'Diagnostics'],
   ])('navigates to %s from the sidebar', async (navLabel, heading) => {
     mockGateway(defaultRoutes())
     render(<App />)

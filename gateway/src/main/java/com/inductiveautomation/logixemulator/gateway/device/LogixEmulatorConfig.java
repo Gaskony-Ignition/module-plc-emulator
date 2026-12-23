@@ -98,7 +98,8 @@ public record LogixEmulatorConfig(General general, ParserSettings parser, Simula
 
     /**
      * Parser and file settings.
-     * Upload PLC files via Gateway menu: Config → Logix PLC Emulator → Connection Browser
+     * The PLC file is not part of this form: upload it on the module's Devices page
+     * (Connections → Logix PLC Emulator → Devices).
      */
     public record ParserSettings(
         // Internal fields - stored but not displayed in form
@@ -108,7 +109,7 @@ public record LogixEmulatorConfig(General general, ParserSettings parser, Simula
         @FormCategory("PARSER")
         @Label("Parser Type")
         @FormField(FormFieldType.SELECT)
-        @Description("Select PLC file format: Rockwell L5K, JSON, or CSV")
+        @Description("The format of the file you will upload: ROCKWELL (an L5K export from Studio 5000), JSON or CSV. An upload in any other format is rejected.")
         @DefaultValue("ROCKWELL")
         @Required
         ParserType parserType,
@@ -150,13 +151,12 @@ public record LogixEmulatorConfig(General general, ParserSettings parser, Simula
 
     /**
      * Simulation settings.
-     * NOTE: Simulation features are still in development and not fully tested.
      */
     public record SimulationSettings(
         @FormCategory("SIMULATION")
         @Label("Enable Simulation")
         @FormField(FormFieldType.CHECKBOX)
-        @Description("Enable dynamic value simulation for tags. When enabled, patterns assigned via the Connection Browser update tag values each tick. Leave disabled if tag values should only change via writes.")
+        @Description("Enable dynamic value simulation for tags. When enabled, patterns assigned on the module's Simulation page update tag values each tick. Leave disabled if tag values should only change when something writes them.")
         @DefaultValue("false")
         boolean enabled,
 
@@ -170,7 +170,7 @@ public record LogixEmulatorConfig(General general, ParserSettings parser, Simula
         @FormCategory("SIMULATION")
         @Label("Default Simulation Pattern")
         @FormField(FormFieldType.SELECT)
-        @Description("Default simulation behavior for tags")
+        @Description("The pattern a simulated tag follows unless it has its own: STATIC, SINE, RAMP, RANDOM or TOGGLE.")
         @DefaultValue("SINE")
         SimulationPattern defaultPattern
     ) {}

@@ -125,9 +125,23 @@ public final class TagWriteDispatcher {
                     return WriteResult.READ_ONLY;
                 }
 
+                // The node's own data type decides what is accepted; a caller's idea of the type is never used.
+                Object typed = value instanceof String text
+                    ? WriteValueConverter.fromText(text, varNode.getDataType())
+                    : value;
+                if (!(value instanceof String)) {
+                    WriteValueConverter.checkTyped(typed, varNode.getDataType());
+                }
+                value = typed;
+                if (value instanceof String text) {
+                    checkStringFits(tagPath, text);
+                }
                 Variant variant = new Variant(value);
                 DataValue dataValue = new DataValue(variant);
                 varNode.setValue(dataValue);
+                if (value instanceof String text) {
+                    syncStringMembers(tagPath, text);
+                }
                 logger.debug("Wrote value {} to tag {}", value, tagPath);
 
                 // C12: tell the simulation engine that this user-written
@@ -140,10 +154,46 @@ public final class TagWriteDispatcher {
                 }
                 return WriteResult.SUCCESS;
             }
+        } catch (IllegalArgumentException e) {
+            throw e; // a value that does not fit the tag: the caller says why
         } catch (Exception e) {
             logger.error("Could not write tag value for path: {}", tagPath, e);
         }
         return WriteResult.NOT_FOUND;
+    }
+
+    /** A STRING tag carries .LEN and .DATA[0..n-1]; the text must fit the .DATA array. Not a STRING: no limit. */
+    private void checkStringFits(String tagPath, String text) {
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) > 0xFF) {
+                throw new IllegalArgumentException(String.format("A STRING holds characters up to U+00FF; '%s' (U+%04X, position %d) is not one. "
+                    + "Use Latin-1 text.", text.charAt(i), (int) text.charAt(i), i + 1));
+            }
+        }
+        int capacity = 0;
+        while (nodeManagerSupplier.get().get(context.nodeId(tagPath + ".DATA[" + capacity + "]")) instanceof UaVariableNode) {
+            capacity++;
+        }
+        if (capacity > 0 && text.length() > capacity) {
+            throw new IllegalArgumentException("The text is " + text.length() + " characters; this STRING holds at most "
+                + capacity + ". Shorten it.");
+        }
+    }
+
+    /** After a STRING write, make .LEN and .DATA[] say what the String node says. */
+    private void syncStringMembers(String tagPath, String text) {
+        UaNode len = nodeManagerSupplier.get().get(context.nodeId(tagPath + ".LEN"));
+        if (!(len instanceof UaVariableNode lenNode)) {
+            return;
+        }
+        lenNode.setValue(new DataValue(new Variant(text.length())));
+        for (int i = 0; ; i++) {
+            UaNode d = nodeManagerSupplier.get().get(context.nodeId(tagPath + ".DATA[" + i + "]"));
+            if (!(d instanceof UaVariableNode dataNode)) {
+                break;
+            }
+            dataNode.setValue(new DataValue(new Variant(i < text.length() ? (byte) text.charAt(i) : (byte) 0)));
+        }
     }
 
     /**

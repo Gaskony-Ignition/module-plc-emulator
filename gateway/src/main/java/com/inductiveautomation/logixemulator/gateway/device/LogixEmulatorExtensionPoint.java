@@ -59,7 +59,6 @@ public class LogixEmulatorExtensionPoint extends DeviceExtensionPoint<LogixEmula
     /**
      * Provides the web UI component for device configuration.
      * This generates the configuration form in the Gateway automatically.
-     * Automatically injects plc-file-upload.js to enable file upload button.
      *
      * @param type Component type
      * @return Web UI component for configuration form
@@ -73,7 +72,7 @@ public class LogixEmulatorExtensionPoint extends DeviceExtensionPoint<LogixEmula
                 TYPE_ID,
                 SchemaUtil.fromType(DeviceProfileConfig.class),
                 SchemaUtil.fromType(LogixEmulatorConfig.class),
-                Set.of("/res/logixemulator/plc-file-upload.js")
+                Set.of()
             )
         );
     }
@@ -94,17 +93,17 @@ public class LogixEmulatorExtensionPoint extends DeviceExtensionPoint<LogixEmula
         // Validate parser type
         LogixEmulatorConfig.ParserType parserType = config.parser().parserType();
         if (parserType == null) {
-            errors.check(false, "Parser type is required");
+            errors.check(false, "Parser Type is required: choose ROCKWELL, JSON or CSV");
         }
 
         // Validate update interval
         if (config.simulation().updateInterval() < 100) {
-            errors.check(false, "Update interval must be at least 100ms");
+            errors.check(false, "Simulation Update Interval must be at least 100 ms: enter 100 or more");
         }
 
         // Validate reload interval
         if (config.parser().reloadInterval() < 1) {
-            errors.check(false, "Reload interval must be at least 1 second");
+            errors.check(false, "Reload Interval must be at least 1 second: enter 1 or more");
         }
     }
 }

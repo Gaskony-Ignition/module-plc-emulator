@@ -73,11 +73,9 @@ public class VersionController {
 
         JSONObject result = new JSONObject();
 
-        RateLimiter.RateLimitResult readRate = readRateLimiter.checkRequest(
-            GatewayAuthHelper.getUsername(ctx), GatewayAuthHelper.getClientIP(ctx));
-        if (!readRate.isAllowed()) {
-            resp.setStatus(429);
-            return result.put("success", false).put("error", "Rate limit exceeded");
+        JSONObject limited = GatewayAuthHelper.rateLimited(readRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
         }
 
         String deviceName = ctx.getParameter("name");
@@ -153,11 +151,9 @@ public class VersionController {
             return result.put("success", false).put("error", "CSRF validation failed");
         }
 
-        RateLimiter.RateLimitResult writeRate = writeRateLimiter.checkRequest(
-            GatewayAuthHelper.getUsername(ctx), GatewayAuthHelper.getClientIP(ctx));
-        if (!writeRate.isAllowed()) {
-            resp.setStatus(429);
-            return result.put("success", false).put("error", "Rate limit exceeded");
+        JSONObject limited = GatewayAuthHelper.rateLimited(writeRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
         }
 
         String deviceName = ctx.getParameter("name");

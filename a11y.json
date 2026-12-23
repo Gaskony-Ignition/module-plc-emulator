@@ -2,7 +2,7 @@
   "_comment": "web URLs are absolute: replace GATEWAY with the test gateway host before running a11y-gate.sh",
   "gateway": "rig",
   "web": [
-    "http://GATEWAY:8088/res/logixemulator/standalone.html"
+    "http://GATEWAY:8088/app/logix-connection-browser"
   ],
   "login": true,
   "exceptions": []

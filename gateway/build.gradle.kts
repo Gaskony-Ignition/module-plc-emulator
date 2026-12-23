@@ -10,7 +10,6 @@ java {
 }
 
 dependencies {
-    implementation(projects.common)
     compileOnly(libs.ignition.common)
     compileOnly(libs.ignition.gateway.api)
 
@@ -38,9 +37,6 @@ dependencies {
     // JSONObject via .toString() before it touches the servlet response, so no two
     // Gson copies from two classloaders ever meet. See 28-30/07/2026 dependency audit.
     modlImplementation(libs.gson)
-
-    // SQLite JDBC - for reading gateway logs from system_logs.idb
-    modlImplementation(libs.sqlite.jdbc)
 
     // Testing dependencies
     testImplementation(libs.junit.jupiter.api)

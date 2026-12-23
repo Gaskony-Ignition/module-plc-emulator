@@ -305,11 +305,16 @@ public class IncrementalAddressSpaceUpdater {
             for (int[] indices : policy.enumerateIndices(dims)) {
                 String elemId = policy.arrayElement(baseId, indices);
                 if (isUdt) {
+                    if (AddressSpaceBuilder.isBaseStringType(dataType)) {
+                        // A STRING element is a String value node with .LEN/.DATA under it, as AddressSpaceBuilder
+                        // builds it; leaving it out made a hot reload see the element as missing.
+                        out.put(elemId, source);
+                    }
                     // Array-of-struct element: an Object node (no value) with member children.
                     collectMembers(out, elemId, source);
                 } else {
                     // FIX-15: key each element to its own decoded value (source.element_values,
-                    // populated by L5XParser for a top-level array) when present, so a
+                    // populated by the former L5X parser for a top-level array) when present, so a
                     // value-only change to a SINGLE element produces a diff - previously every
                     // element shared the same array-tag object (which never carried a per-element
                     // value at all), so compare() could never see an array-element change.

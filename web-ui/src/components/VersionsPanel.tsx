@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { History, RotateCcw } from 'lucide-react'
 import Modal from './Modal'
 import { API } from '../constants/api'
-import { apiGet, apiFetch } from '../utils/apiClient'
+import { apiGet, apiFetch, failureOf, messageOf } from '../utils/apiClient'
 import { FileVersionInfo, VersionsResponse } from '../types/device'
 import { formatBytes } from '../utils/format'
 import './VersionsPanel.css'
@@ -34,8 +34,10 @@ function VersionsPanel({ deviceName, onReverted, refreshSignal }: VersionsPanelP
       const data = await apiGet<VersionsResponse>(API.DEVICE_VERSIONS(deviceName))
       setVersions(data.versions || [])
       setMaxVersions(data.maxVersions ?? 5)
-    } catch {
+      setError(null)
+    } catch (err) {
       setVersions([])
+      setError(`Could not load the file versions. ${messageOf(err, '')}`)
     } finally {
       setLoading(false)
     }
@@ -57,15 +59,12 @@ function VersionsPanel({ deviceName, onReverted, refreshSignal }: VersionsPanelP
         headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         body: JSON.stringify({ filename: revertTarget.filename }),
       })
-      if (!res.ok) {
-        const errBody = await res.json().catch(() => null)
-        throw new Error(errBody?.error || `HTTP ${res.status}`)
-      }
+      if (!res.ok) throw await failureOf(res)
       setRevertTarget(null)
       await loadVersions()
       await onReverted()
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Revert failed')
+      setError(messageOf(err, 'The revert did not complete. Try again.'))
     } finally {
       setReverting(false)
     }
@@ -81,7 +80,7 @@ function VersionsPanel({ deviceName, onReverted, refreshSignal }: VersionsPanelP
         <span className="dm-versions-count">{versions.length} / {maxVersions} kept</span>
       </div>
 
-      {error && <div className="dm-upload-error">{error}</div>}
+      {error && <div className="dm-upload-error" role="alert">{error}</div>}
 
       {loading ? (
         <div className="dm-no-file">Loading versions…</div>

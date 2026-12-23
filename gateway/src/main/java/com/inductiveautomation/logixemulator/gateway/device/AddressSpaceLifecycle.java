@@ -142,7 +142,10 @@ public final class AddressSpaceLifecycle {
             NodeId nodeId = node.getNodeId();
             Object identifier = nodeId.getIdentifier();
             if (identifier instanceof String idStr) {
-                if (idStr.equals(deviceName) || idStr.startsWith(deviceName + ".")) {
+                // Every identifier this device creates is "[<device>]<path>" (see DeviceContext.nodeId); the
+                // bare-name test that used to be here matched none of them, so nothing was ever removed and a
+                // deleted or replaced file left its old tags live on the OPC UA server.
+                if (idStr.startsWith("[" + deviceName + "]")) {
                     nodesToRemove.add(nodeId);
                 }
             }

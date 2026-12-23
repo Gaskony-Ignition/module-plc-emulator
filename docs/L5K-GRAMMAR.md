@@ -1,5 +1,7 @@
 # L5K-GRAMMAR.md — Normative L5K Parse Grammar for the Logix PLC Emulator
 
+> **Reference note (11.2.0).** This is a design record. Where it mentions L5X or `L5XParser`, that is the L5X reader in `gateway/src/test`, which supplies the real-world corpus the fidelity tests run on; the shipped module reads L5K, JSON and CSV only.
+
 This is the single normative document the `L5KParser` and its `@Tag("l5k")` tests
 are written against. It defines the exact block grammar, tag-line grammar, and
 semantic mapping the parser must implement so that a Studio 5000 **`.L5K`** export

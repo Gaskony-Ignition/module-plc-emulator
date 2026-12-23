@@ -24,7 +24,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -126,56 +125,6 @@ class SimulationControllerTest {
     @DisplayName("convertToNodeIdPath() handles flat tag name (no slashes)")
     void testConvertToNodeIdPathFlat() {
         assertThat(controller.convertToNodeIdPath("MyTag")).isEqualTo("MyTag");
-    }
-
-    // -------------------------------------------------------------------------
-    // convertValue
-    // -------------------------------------------------------------------------
-
-    @Test
-    @DisplayName("convertValue() converts 'true' to Boolean.TRUE for BOOL type")
-    void testConvertValueBoolTrue() {
-        assertThat(controller.convertValue("true", "BOOL")).isEqualTo(Boolean.TRUE);
-    }
-
-    @Test
-    @DisplayName("convertValue() converts 'false' to Boolean.FALSE for BOOL type")
-    void testConvertValueBoolFalse() {
-        // Boolean.parseBoolean("false") = false, "false".equals("1") = false, equalsIgnoreCase("true") = false
-        assertThat(controller.convertValue("false", "BOOL")).isEqualTo(Boolean.FALSE);
-    }
-
-    @Test
-    @DisplayName("convertValue() converts '42' to Integer for DINT type")
-    void testConvertValueDint() {
-        assertThat(controller.convertValue("42", "DINT")).isEqualTo(42);
-    }
-
-    @Test
-    @DisplayName("convertValue() converts '3.14' to Float for REAL type")
-    void testConvertValueReal() {
-        Object result = controller.convertValue("3.14", "REAL");
-        assertThat(result).isInstanceOf(Float.class);
-        assertThat((Float) result).isCloseTo(3.14f, within(0.001f));
-    }
-
-    @Test
-    @DisplayName("convertValue() converts '100' to Long for LINT type")
-    void testConvertValueLint() {
-        assertThat(controller.convertValue("100", "LINT")).isEqualTo(100L);
-    }
-
-    @Test
-    @DisplayName("convertValue() returns String for unknown data type")
-    void testConvertValueUnknownType() {
-        assertThat(controller.convertValue("hello", "UNKNOWN")).isEqualTo("hello");
-    }
-
-    @Test
-    @DisplayName("convertValue() returns String when number cannot be parsed for typed field")
-    void testConvertValueParseFailure() {
-        // "abc" cannot be parsed as DINT — should fall through to string
-        assertThat(controller.convertValue("abc", "DINT")).isEqualTo("abc");
     }
 
     // -------------------------------------------------------------------------
@@ -399,6 +348,33 @@ class SimulationControllerTest {
         assertThat(result.getString("error"))
             .containsIgnoringCase("read-only")
             .contains("SimpleArray[0]");
+    }
+
+    @Test
+    @DisplayName("handleWriteTag() on a whole array refuses with an example element that has one index per dimension "
+        + "(a 3-D array's example was Cube[0,0], which is itself refused)")
+    void testWholeArrayRefusalExampleHasOneIndexPerDimension() throws Exception {
+        String[][] cases = {{"Cube", "2,2,2", "Cube[0,0,0]"}, {"Grid2", "2,3", "Grid2[0,0]"}, {"Vec", "4", "Vec[0]"}};
+        for (String[] c : cases) {
+            LogixEmulatorDevice device = primeAuthenticatedWriteDeviceRequest(
+                "DodPLC1", "{\"tagPath\":\"Controller:Global/" + c[0] + "\",\"value\":\"1\"}");
+            com.google.gson.JsonObject tag = new com.google.gson.JsonObject();
+            tag.addProperty("name", c[0]);
+            tag.addProperty("data_type", "DINT");
+            tag.addProperty("dimensions", c[1]);
+            com.google.gson.JsonArray tags = new com.google.gson.JsonArray();
+            tags.add(tag);
+            com.google.gson.JsonObject data = new com.google.gson.JsonObject();
+            data.add("global_tags", tags);
+            when(device.getParsedData()).thenReturn(data);
+            when(device.getName()).thenReturn("DodPLC1");
+            when(device.writeTagValue(any(), any())).thenReturn(TagWriteDispatcher.WriteResult.NOT_FOUND);
+
+            JSONObject result = controller.handleWriteTag(ctx, resp);
+
+            assertThat(result.getBoolean("success")).isFalse();
+            assertThat(result.getString("error")).contains("'Controller:Global/" + c[2] + "'");
+        }
     }
 
     @Test

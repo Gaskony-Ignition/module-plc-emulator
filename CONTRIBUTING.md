@@ -7,6 +7,7 @@ Thank you for your interest in contributing! Please see the shared contributing 
 ## Module-Specific Notes
 
 - OPC-UA device driver emulating Rockwell Logix PLC tag structures
-- Parses L5K/L5X/JSON/CSV file formats with full UDT/AOI expansion
+- Parses L5K/JSON/CSV files with full UDT/AOI expansion (L5X is refused)
 - Test with `./gradlew test`
 - Frontend: `cd web-ui && npm test`
+- Real gateway (Docker and Node only): `cd test/real && npm install && npm test`, see `docs/TESTING.md`

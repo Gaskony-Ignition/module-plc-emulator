@@ -1,194 +1,58 @@
-# Quick Start Guide - Logix PLC Emulator
+# Quick start
 
-## How to Upload PLC Files (3 Methods)
+From nothing to a tag you can read over OPC UA, in about five minutes. You need an
+Ignition 8.3 gateway, the module's `.modl`, and an L5K export from Studio 5000
+(`File → Save As… → .L5K`). To try it without one, use `test/real/fixtures/demo-plant.l5k`.
 
-### Method 1: Edit Program Page (RECOMMENDED)
-**Direct drag-and-drop interface**
+## 1. Install the module
 
-1. **Navigate to the Edit Program page:**
-   ```
-   http://localhost:8088/res/logixemulator/edit-program.html
-   ```
-   *Replace `localhost:8088` with your Gateway address*
+Platform → System → Modules → *Install or Upgrade Module* → choose the `.modl`.
+An unsigned build needs the gateway started with `-Dignition.allowunsignedmodules=true`, and its
+certificate trusted on the commissioning page ([BUILD.md](BUILD.md)).
 
-2. **Drag and drop** your L5K, JSON, or CSV file onto the upload zone
+## 2. Create a device
 
-3. **Done!** The file will be processed and tags created
+Connections → Devices → Connections → **Create Device Connection** → **Logix PLC Emulator** → Next.
 
-**Bookmark this URL for easy access!**
+| Setting | What to put |
+| --- | --- |
+| Name | Any name, letters, digits, `-` and `_` (this becomes `[Name]` on the OPC UA server) |
+| Parser Type | `ROCKWELL` for an L5K export; `JSON` or `CSV` for a plain tag list |
+| Auto-reload on File Change, Reload Interval | Leave on: the device reloads if the file changes on disk |
+| Max File Size (MB) | The largest upload this device accepts (1 to 500) |
+| Enable Simulation, Update Interval, Default Simulation Pattern | Tick *Enable Simulation* if you want values to move (you can change it later) |
 
----
+Save. The device shows *Ready - Waiting for file upload*. The file is not part of this form.
 
-### Method 2: Device Configuration Form
-**Upload button in device settings**
+## 3. Upload the file
 
-1. Go to **Gateway → Config → OPC UA → Device Connections**
-2. Click **"Edit"** on your Logix PLC Emulator device
-3. Look for the **"📁 Upload PLC File"** button above the "PLC File Content" field
-4. Click the button and select your file
-5. File content auto-populates the textarea
-6. Click **"Save"** to apply
+Connections → **Logix PLC Emulator → Devices** (the module's page). Choose the device, drop the
+L5K file on the upload box (or click it to choose), press **Upload**. The page says
+*Uploaded and applied to <device>*, and the device's status becomes *Running*. If the file is
+refused, the page says why and the device keeps what it had.
 
-**Note:** If you don't see the upload button, the JavaScript may not have loaded. Use Method 1 or 3 instead.
+## 4. Look at the tags
 
----
+- **Tags** page: pick the device, expand `Controller:Global` (controller tags) and `Programs`
+  (program tags). Turn **Live** on to watch values.
+- The gateway's Quick Client (Connections → OPC → Quick Client): browse to `[<Device>]`.
+  A controller tag `Level_PV` is `[<Device>]Level_PV`; a program tag is
+  `[<Device>]Program:MainProgram.LocalCount`.
+- In the Designer's OPC Browser, choose the *Ignition OPC UA Server*, open *Devices* and browse to the
+  device to drag its tags into the tag tree.
 
-### Method 3: Copy & Paste
-**Traditional method - always works**
+## 5. Make values move, or set them
 
-1. Open your PLC file (L5K, JSON, CSV) in a text editor
-2. Select all content (**Ctrl+A** / **Cmd+A**)
-3. Copy (**Ctrl+C** / **Cmd+C**)
-4. Go to device configuration
-5. Paste into the **"PLC File Content"** textarea (**Ctrl+V** / **Cmd+V**)
-6. Enter the filename in **"File Name"** field (e.g., `myplc.L5K`)
-7. Click **"Save"**
+- **Simulation** page → open the device → **Enable All**, or start one scope, or use the lightning
+  button beside a tag on the **Tags** page. This needs *Enable Simulation* on the device.
+- **Tags** page → pencil button beside a tag → type a value → **Write**.
 
----
+## If it does not work
 
-## Why "Edit Program" Isn't in the Device Menu
-
-**Technical Limitation:** The Ignition SDK **does not provide a public API** to add custom menu items to the device connection dropdown (the three-dot menu).
-
-The original "Programmable Device Simulator" has an "Edit Program" menu item because it's a **built-in Ignition module** with access to internal/private APIs that third-party modules cannot use.
-
-**Workaround:** We provide the Edit Program page as a standalone URL that you can bookmark.
-
----
-
-## Supported File Formats
-
-| Format | Extension | Description |
-|--------|-----------|-------------|
-| **Rockwell L5K** | `.l5k`, `.L5K` | Allen-Bradley RSLogix 5000 / Studio 5000 export files |
-| **JSON** | `.json`, `.JSON` | Custom JSON tag definition format |
-| **CSV** | `.csv`, `.CSV` | Comma-separated tag list |
-
-> **L5X is not supported.** If you have a `.l5x` (Studio 5000 XML export), re-export
-> the program as an L5K file and upload that instead — uploading a `.l5x` is rejected.
-> L5X support was removed in 11.0.0.
-
----
-
-## Step-by-Step: First Time Setup
-
-### 1. Install the Module
-- Navigate to **Gateway → Config → System → Modules**
-- Click **"Install or Upgrade a Module"**
-- Upload `LogixPLCEmulator-11.1.9.modl`
-- Restart Gateway if prompted
-
-### 2. Create Device(s)
-- Navigate to **Gateway → Config → OPC UA → Device Connections**
-- Click **"Create Device Connection"**
-- Select **"Logix PLC Emulator"** from the dropdown
-- Enter a device name (e.g., `Building1_PLC`, `TestRig_Simulator`)
-- Click **"Create New Device"**
-
-**💡 Multiple Devices:** You can create multiple Logix PLC Emulator instances!
-- Each device is independent
-- Give them meaningful names (e.g., `MainBuilding_PLC`, `EmergencyGenerator_PLC`)
-- Each can simulate a different PLC with different tags
-- Perfect for testing multi-device integrations
-
-### 3. Upload a PLC File
-Choose one of the three methods above.
-
-**Recommended:** Bookmark the Edit Program page URL for quick access:
-```
-http://YOUR_GATEWAY:8088/res/logixemulator/edit-program.html
-```
-
-### 4. Apply File to Specific Device
-After uploading a file:
-- Go to **Config → OPC UA → Device Connections**
-- Click **"Edit"** on the device you want to update
-- Paste file content into **"PLC File Content"** field
-- Save the device
-
-**For multiple devices:** Repeat step 4 for each device, using the same or different files.
-
-### 5. Verify Tags Were Created
-- Navigate to **Gateway → Config → OPC UA → Device Connections**
-- Your device should show status: **"Running"** with a tag count
-- Tags are available at: `[ns=1;s=DeviceName]/Controller:Global/TagName`
-
----
-
-## Troubleshooting
-
-### "Upload PLC File" Button Not Appearing
-
-**Cause:** JavaScript injection may not be working in your Ignition version.
-
-**Solutions:**
-1. Use **Method 1** (Edit Program page) - Always works
-2. Use **Method 3** (Copy & Paste) - Always works
-3. Check browser console for errors (F12 → Console tab)
-4. Verify JavaScript is loading: Check Network tab for `/res/logixemulator/plc-file-upload.js` (should be 200 OK)
-
-### Edit Program Page Shows 404
-
-**Cause:** Module not installed or resources not mounted properly.
-
-**Solutions:**
-1. Verify module is installed: **Config → System → Modules**
-2. Restart Gateway
-3. Check URL is correct: `/res/logixemulator/edit-program.html` (note lowercase)
-
-### Device Status Shows "READY - WAITING FOR FILE UPLOAD"
-
-**This is normal!** The device is ready but doesn't have a PLC file yet.
-
-**Solution:** Upload a file using any of the three methods above. Status will change to "Running" after file is loaded.
-
-### No Tags Appear After Upload
-
-**Possible causes:**
-1. File format doesn't match selected parser type
-2. File is empty or malformed
-3. Parser encountered errors
-
-**Solutions:**
-1. Check **Gateway → Status → Logs** for error messages
-2. Verify **Parser Type** matches your file format (e.g., "Rockwell L5K" for .L5K files)
-3. Try with a different/smaller file to test
-4. Check that file content was actually saved (edit device and check textarea)
-
----
-
-## Quick Reference
-
-| Task | Method | URL / Location |
-|------|--------|----------------|
-| Upload files & browse tags | Connection Browser | `/data/logixemulator/connection-browser` |
-| Upload files | Edit Program page | `/res/logixemulator/edit-program.html` |
-| Configure device | Gateway Config | `Config → OPC UA → Device Connections` |
-| View tags | OPC Browser | Designer → Tools → OPC Browser |
-| Check logs | Gateway Status | `Status → Logs → Gateway` |
-| Landing page | Gateway | `/res/logixemulator/` |
-
----
-
-## Need Help?
-
-**Documentation:**
-- `README.md` - Module overview
-- `docs/ARCHITECTURE.md` - Technical architecture
-- `docs/SECURITY.md` - Security best practices
-- `docs/TAG_CREATION_FLOW.md` - How tags are created from files
-- `KNOWN_ISSUES.md` - Known limitations
-- `CHANGELOG.md` - Version history
-
-**Forum:**
-- Inductive Automation Forum - Exchange section
-
-**Issues:**
-- GitHub Issues (if available)
-
----
-
-## Version
-
-**Module Version:** 11.1.9
-**Ignition Compatibility:** 8.3.0+
+| You see | Do this |
+| --- | --- |
+| *Ready - Waiting for file upload* | Nothing was uploaded yet: step 3 |
+| *Error: ...* | The file was saved but could not be built. Look at Diagnostics → Logs on the gateway for `logixemulator` entries |
+| Upload says the file is not a valid L5K export | Export again from Studio 5000 as `.L5K`, not `.L5X` and not a PDF or ACD |
+| Simulation page says simulation is switched off | Edit the device and tick *Enable Simulation* |
+| The module's page asks you to log in | Sign in to the gateway; changing things needs the Administrator role |

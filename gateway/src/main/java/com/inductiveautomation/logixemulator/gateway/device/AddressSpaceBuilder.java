@@ -297,7 +297,13 @@ public class AddressSpaceBuilder {
             String elemId = policy.arrayElement(baseId, indices);
             String bracketIndex = bracket(indices);
             String elemName = tagName + bracketIndex;
-            if (isUdt) {
+            if (isUdt && isBaseStringType(dataType)) {
+                // each STRING of an array is, like a lone STRING, a String value with .LEN/.DATA components,
+                // so it can be read and written as text
+                UaVariableNode stringVar = createLeafVariable(elemId, elemName, dataType, arrayElementSource(tag, dataType, bracketIndex), context);
+                parentFolder.addOrganizes(stringVar);
+                addMembers(tag.getAsJsonArray("udt_members"), stringVar::addComponent, elemId, context);
+            } else if (isUdt) {
                 UaObjectNode elemObject = context.createObjectNode(elemId, elemName);
                 nodeAdder.accept(elemObject);
                 parentFolder.addComponent(elemObject);
@@ -365,7 +371,12 @@ public class AddressSpaceBuilder {
                 for (int[] indices : policy.enumerateIndices(dims)) {
                     String elemId = policy.arrayElement(memberBaseId, indices);
                     String elemName = memberName + bracket(indices);
-                    if (memberIsUdt) {
+                    if (memberIsUdt && isBaseStringType(memberType)) {
+                        // an array of STRING inside a UDT: each element is a String value with .LEN/.DATA components
+                        UaVariableNode stringVar = createLeafVariable(elemId, elemName, memberType, member, context);
+                        attacher.accept(stringVar);
+                        addMembers(member.getAsJsonArray("udt_members"), stringVar::addComponent, elemId, context);
+                    } else if (memberIsUdt) {
                         UaObjectNode elemObject = context.createObjectNode(elemId, elemName);
                         nodeAdder.accept(elemObject);
                         attacher.accept(elemObject);
@@ -497,7 +508,7 @@ public class AddressSpaceBuilder {
 
     /**
      * Browse-name subscript for an array element, e.g. {@code [0]} or {@code [1,3]} - this is also
-     * the exact bracket form {@code L5XParser} uses as the {@code element_values} key (the L5X
+     * the exact bracket form the former L5X parser uses as the {@code element_values} key (the L5X
      * decorated {@code Index} attribute is already comma-separated with no spaces), so it doubles
      * as the lookup key for {@link #arrayElementValue}. Package-private so
      * {@code IncrementalAddressSpaceUpdater} builds the identical key for its hot-reload diff
@@ -516,7 +527,7 @@ public class AddressSpaceBuilder {
 
     /**
      * Looks up a single array element's decoded initial value (FIX-15) in {@code arrayTag}'s
-     * {@code element_values} object (populated by {@code L5XParser.extractArrayElementValues},
+     * {@code element_values} object (populated by the former L5X parser,
      * keyed by the exact L5X {@code Index} bracket string - see {@link #bracket}).
      *
      * @param arrayTag the parsed array tag/member JSON
@@ -594,10 +605,32 @@ public class AddressSpaceBuilder {
      * synchronised-write filter instead; with one canonical node per tag (C1) the plain
      * pass-through is both sufficient and safe.</p>
      */
+    /**
+     * Throws a checked exception from a lambda that cannot declare it. This relies on Milo's write path
+     * catching {@code UaException} from the attribute filter chain (checked at runtime by type, not by the
+     * compiler) and answering the client with its status code; the real-gateway check
+     * "An OPC UA client write of the wrong type..." fails if that stops being true.
+     */
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> void sneakyThrow(Throwable t) throws T {
+        throw (T) t;
+    }
+
     private void enableWrites(UaVariableNode variableNode) {
         variableNode.getFilterChain().addLast(
             AttributeFilters.setValue(
-                (ctx, value) -> ctx.setAttribute(AttributeId.Value, value)
+                (ctx, value) -> {
+                    try {
+                        WriteValueConverter.checkTyped(
+                            value.getValue() == null ? null : value.getValue().getValue(), variableNode.getDataType());
+                    } catch (IllegalArgumentException e) {
+                        // The filter signature cannot declare UaException, which is what makes the client's
+                        // write answer Bad_TypeMismatch, so it is thrown unchecked.
+                        AddressSpaceBuilder.<RuntimeException>sneakyThrow(new org.eclipse.milo.opcua.stack.core.UaException(
+                            org.eclipse.milo.opcua.stack.core.StatusCodes.Bad_TypeMismatch, e.getMessage()));
+                    }
+                    ctx.setAttribute(AttributeId.Value, value);
+                }
             )
         );
     }
@@ -654,6 +687,29 @@ public class AddressSpaceBuilder {
         }
     }
 
+    /** An export writes a BOOL as 0 or 1; JSON true/false and the text forms are accepted too. Anything else is refused. */
+    private static boolean asBoolean(JsonElement e) {
+        if (e.isJsonPrimitive() && e.getAsJsonPrimitive().isBoolean()) {
+            return e.getAsBoolean();
+        }
+        String t = e.getAsString().trim();
+        if (t.equalsIgnoreCase("true")) {
+            return true;
+        }
+        if (t.equalsIgnoreCase("false")) {
+            return false;
+        }
+        return new java.math.BigDecimal(t).signum() != 0; // NumberFormatException for anything that is not a number
+    }
+
+    /** A SINT literal outside -128..127 is refused (the caller falls back to the default), not wrapped. */
+    private static byte sint(int v) {
+        if (v < Byte.MIN_VALUE || v > Byte.MAX_VALUE) {
+            throw new NumberFormatException("SINT value " + v + " is outside -128..127");
+        }
+        return (byte) v;
+    }
+
     /**
      * THE single PLC-type-to-Java-value coercion (FIX-11): maps a JSON value to the Java object a
      * node of the given PLC data type stores, exactly matching {@link #mapDataType}'s OPC-UA type
@@ -670,8 +726,9 @@ public class AddressSpaceBuilder {
      */
     static Object coerceValueForType(JsonElement valueElement, String dataType) {
         return switch (dataType.toUpperCase()) {
-            case "BOOL", "BOOLEAN" -> valueElement.getAsBoolean();
-            case "INT1", "SINT", "BYTE", "INT2", "INT" -> (short) valueElement.getAsInt();
+            case "BOOL", "BOOLEAN" -> asBoolean(valueElement);
+            case "INT1", "SINT", "BYTE" -> sint(valueElement.getAsInt());
+            case "INT2", "INT" -> (short) valueElement.getAsInt();
             case "USINT" -> Unsigned.ubyte(valueElement.getAsInt());
             case "UINT", "WORD" -> Unsigned.ushort(valueElement.getAsInt());
             case "INT4", "DINT" -> valueElement.getAsInt();
@@ -696,7 +753,9 @@ public class AddressSpaceBuilder {
     private static Object defaultInitialValue(String dataType) {
         return switch (dataType.toUpperCase()) {
             case "BOOL", "BOOLEAN" -> false;
-            case "INT1", "SINT", "BYTE", "INT2", "INT", "INT4", "DINT" -> 0;
+            case "INT1", "SINT", "BYTE" -> (byte) 0;
+            case "INT2", "INT" -> (short) 0;
+            case "INT4", "DINT" -> 0;
             case "USINT" -> Unsigned.ubyte(0);
             case "UINT", "WORD" -> Unsigned.ushort(0);
             case "UDINT", "DWORD" -> Unsigned.uint(0);

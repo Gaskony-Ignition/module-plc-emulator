@@ -8,8 +8,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -149,8 +147,9 @@ public final class GatewayAuthHelper {
     // -------------------------------------------------------------------------
 
     /**
-     * Get username from request.
-     * Falls back to "anon-{ip}" since Ignition data routes don't populate remoteUser/userPrincipal.
+     * Get username from request. Ignition data routes don't populate remoteUser/userPrincipal, but the
+     * route context's actor is the signed-in gateway user, so the per-user rate limits use that;
+     * only a caller with no identity at all falls back to "anon-{ip}".
      */
     public static String getUsername(RequestContext ctx) {
         var req = ctx.getRequest();
@@ -159,6 +158,10 @@ public final class GatewayAuthHelper {
         }
         if (req.getUserPrincipal() != null) {
             return req.getUserPrincipal().getName();
+        }
+        String actor = ctx.getActor();
+        if (actor != null && !actor.isEmpty() && !"unknown".equalsIgnoreCase(actor)) {
+            return actor;
         }
         return "anon-" + getClientIP(ctx);
     }
@@ -224,21 +227,22 @@ public final class GatewayAuthHelper {
      * Read the full request body up to maxSize bytes. Throws IllegalStateException if exceeded.
      */
     public static String readRequestContent(RequestContext ctx, long maxSize) throws Exception {
-        StringBuilder content = new StringBuilder();
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(ctx.getRequest().getInputStream(), StandardCharsets.UTF_8))) {
-            char[] buffer = new char[8192];
+        // The cap is in bytes: a character can be up to four, so counting characters would let a
+        // multi-byte file through at several times the limit.
+        java.io.ByteArrayOutputStream content = new java.io.ByteArrayOutputStream();
+        try (java.io.InputStream in = ctx.getRequest().getInputStream()) {
+            byte[] buffer = new byte[8192];
             int read;
             long total = 0;
-            while ((read = reader.read(buffer)) != -1) {
+            while ((read = in.read(buffer)) != -1) {
                 total += read;
                 if (total > maxSize) {
                     throw new IllegalStateException("File size exceeds maximum");
                 }
-                content.append(buffer, 0, read);
+                content.write(buffer, 0, read);
             }
         }
-        return content.toString();
+        return content.toString(StandardCharsets.UTF_8);
     }
 
     /**
@@ -255,8 +259,19 @@ public final class GatewayAuthHelper {
         resp.setHeader("Retry-After", String.valueOf(retryAfter));
         logger.warn("Rate limit exceeded for user {} from IP {}", sanitizeForLog(user), sanitizeForLog(ip));
         return result.put("success", false)
-            .put("error", String.format("Rate limit exceeded: %s limit of %d uploads per hour",
-                rateResult.getLimitType(), rateResult.getLimit()))
+            .put("error", String.format("Rate limit exceeded: the %s limit of %d requests an hour for this kind of call was reached. Try again in %d seconds.",
+                rateResult.getLimitType(), rateResult.getLimit(), Math.max(retryAfter, 1)))
             .put("retryAfter", retryAfter);
+    }
+
+    /**
+     * Counts this call against {@code limiter}. Returns null when it may go ahead, or the 429 answer
+     * (status, Retry-After and a body saying what was reached and when to retry) to return as it is.
+     */
+    public static JSONObject rateLimited(RateLimiter limiter, RequestContext ctx, HttpServletResponse resp) throws JSONException {
+        String user = getUsername(ctx);
+        String ip = getClientIP(ctx);
+        RateLimiter.RateLimitResult r = limiter.checkRequest(user, ip);
+        return r.isAllowed() ? null : rateLimitResponse(resp, new JSONObject(), r, user, ip);
     }
 }

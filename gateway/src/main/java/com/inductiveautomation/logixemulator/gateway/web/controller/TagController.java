@@ -58,7 +58,7 @@ public class TagController {
 
     /**
      * Get tags from device with pagination support.
-     * Query parameters: path, depth, offset, limit, flat
+     * Query parameters: path, depth, offset, limit, flat, search (flat only: keeps tags whose path contains the text)
      */
     public JSONObject handleGetTags(RequestContext ctx, HttpServletResponse resp) throws JSONException {
         try {
@@ -68,6 +68,11 @@ public class TagController {
         } catch (Exception e) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             return null;
+        }
+
+        JSONObject limited = GatewayAuthHelper.rateLimited(readRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
         }
 
         JSONObject result = new JSONObject();
@@ -93,6 +98,7 @@ public class TagController {
         int offset = parseIntParam(ctx, "offset", 0);
         int limit = Math.min(parseIntParam(ctx, "limit", 100), 500);
         boolean flat = "true".equals(ctx.getRequest().getParameter("flat"));
+        String search = ctx.getRequest().getParameter("search");
 
         LogixEmulatorDevice device = deviceOpt.get();
 
@@ -116,8 +122,8 @@ public class TagController {
             boolean hasMore;
 
             if (flat) {
-                tags = builder.getFlatTags(parentPath, offset, limit);
-                totalAtLevel = builder.getTotalFlatCount(parentPath);
+                tags = builder.getFlatTags(parentPath, offset, limit, search);
+                totalAtLevel = builder.getTotalFlatCount(parentPath, search);
                 hasMore = (offset + limit) < totalAtLevel;
             } else {
                 tags = builder.getChildrenOf(parentPath, depth, offset, limit);
@@ -158,6 +164,11 @@ public class TagController {
         } catch (Exception e) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             return null;
+        }
+
+        JSONObject limited = GatewayAuthHelper.rateLimited(readRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
         }
 
         JSONObject result = new JSONObject();
@@ -233,11 +244,9 @@ public class TagController {
 
         JSONObject result = new JSONObject();
 
-        RateLimiter.RateLimitResult readRate = readRateLimiter.checkRequest(
-            GatewayAuthHelper.getUsername(ctx), GatewayAuthHelper.getClientIP(ctx));
-        if (!readRate.isAllowed()) {
-            resp.setStatus(429);
-            return result.put("success", false).put("error", "Rate limit exceeded");
+        JSONObject limited = GatewayAuthHelper.rateLimited(readRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
         }
 
         String deviceName = ctx.getParameter("name");

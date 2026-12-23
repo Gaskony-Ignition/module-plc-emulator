@@ -92,7 +92,7 @@ public class TagTreeBuilder {
                     if (aFolder != bFolder) {
                         return aFolder ? -1 : 1;
                     }
-                    return a.optString("name", "").compareToIgnoreCase(b.optString("name", ""));
+                    return natural(a.optString("name", ""), b.optString("name", ""));
                 } catch (Exception e) {
                     return 0;
                 }
@@ -105,8 +105,55 @@ public class TagTreeBuilder {
         String dataType = tag.has("data_type") ? tag.get("data_type").getAsString() : "STRING";
         String tagPath = parentPath + "/" + tagName;
 
+        // A STRING is one tag to a person (write the text): one leaf typed STRING, not a folder of LEN and DATA.
+        boolean hasDims = tag.has("dimensions") && !tag.get("dimensions").getAsString().isBlank();
+        boolean plainString = "STRING".equalsIgnoreCase(dataType) && tag.has("udt_members") && !hasDims;
+
+        // An array of STRINGs or of structures: a folder typed TYPE[dims] that expands to its elements (Tag[0], Tag[1], ...).
+        // A STRING element is one STRING row; any other element is a folder of its real members. Every row is a real node.
+        boolean structArray = tag.has("udt_members") && tag.getAsJsonArray("udt_members").size() > 0
+            && hasDims; // a member array carries dimensions but no isArray flag
+        if (structArray) {
+            boolean isString = "STRING".equalsIgnoreCase(dataType);
+            String[] dims = tag.get("dimensions").getAsString().trim().split("[ ,]+");
+            addFolderNode(parentPath, tagName, dataType + "[" + String.join(",", dims) + "]", !isString);
+            stats.folderCount++;
+            int[] n = new int[dims.length];
+            for (int i = 0; i < dims.length; i++) {
+                n[i] = Integer.parseInt(dims[i]);
+            }
+            int[] idx = new int[n.length];
+            while (true) {
+                StringBuilder sub = new StringBuilder("[");
+                for (int i = 0; i < idx.length; i++) {
+                    sub.append(i == 0 ? "" : ",").append(idx[i]);
+                }
+                sub.append(']');
+                String elemPath = parentPath + "/" + tagName + sub; // the path an element is written by
+                if (isString) {
+                    addLeafNode(tagPath, tagName + sub, "STRING", "\"\"", elemPath);
+                    stats.totalTags++;
+                } else {
+                    stats.udtCount++;
+                    stats.folderCount++;
+                    addFolderNodeAt(tagPath, tagName + sub, dataType, true, elemPath);
+                    for (var memberElem : tag.getAsJsonArray("udt_members")) {
+                        indexTag(memberElem.getAsJsonObject(), elemPath);
+                    }
+                }
+                int d = idx.length - 1;
+                while (d >= 0 && ++idx[d] == n[d]) {
+                    idx[d--] = 0;
+                }
+                if (d < 0) {
+                    break;
+                }
+            }
+            return;
+        }
+
         // Check if this is a UDT instance with members
-        if (tag.has("udt_members")) {
+        if (!plainString && tag.has("udt_members")) {
             var members = tag.getAsJsonArray("udt_members");
             if (members.size() > 0) {
                 stats.udtCount++;
@@ -124,14 +171,70 @@ public class TagTreeBuilder {
             }
         }
 
+        // An array is one row here (the OPC UA server has a node per element), so say so in its type: DINT[4]
+        boolean memberArray = tag.has("dimensions") && !tag.get("dimensions").getAsString().isBlank();
+        if (memberArray) {
+            dataType = dataType + "[" + String.join(",", tag.get("dimensions").getAsString().trim().split("[ ,]+")) + "]";
+        }
+
         // Atomic tag - add as leaf
         addLeafNode(parentPath, tagName, dataType,
             tag.has("initial_value") ? tag.get("initial_value").toString() : "", tagPath);
         stats.totalTags++;
     }
 
+    /** Case-insensitive order in which a run of digits compares as a number: Big[2] before Big[10]. */
+    static int natural(String a, String b) {
+        int i = 0;
+        int j = 0;
+        while (i < a.length() && j < b.length()) {
+            char x = a.charAt(i);
+            char y = b.charAt(j);
+            if (Character.isDigit(x) && Character.isDigit(y)) {
+                int si = i;
+                int sj = j;
+                while (i < a.length() && Character.isDigit(a.charAt(i))) {
+                    i++;
+                }
+                while (j < b.length() && Character.isDigit(b.charAt(j))) {
+                    j++;
+                }
+                java.math.BigInteger na = new java.math.BigInteger(a.substring(si, i));
+                java.math.BigInteger nb = new java.math.BigInteger(b.substring(sj, j));
+                int c = na.compareTo(nb);
+                if (c != 0) {
+                    return c;
+                }
+            } else {
+                int c = Character.compare(Character.toLowerCase(x), Character.toLowerCase(y));
+                if (c != 0) {
+                    return c;
+                }
+                i++;
+                j++;
+            }
+        }
+        return Integer.compare(a.length() - i, b.length() - j);
+    }
+
+    /** True when the row at {@code path} is a folder (it has rows beneath it). */
+    public boolean isFolder(String path) {
+        JSONObject node = nodesByPath.get(path);
+        return node != null && node.optBoolean("isFolder", false);
+    }
+
+    /** The type shown for the tag at {@code path} (for example {@code DINT[4]}), or null if there is no such tag. */
+    public String dataTypeOf(String path) {
+        JSONObject node = nodesByPath.get(path);
+        return node == null ? null : node.optString("data_type", null);
+    }
+
     private void addFolderNode(String parentPath, String name, String dataType, boolean isUdt) throws JSONException {
-        String path = parentPath.isEmpty() ? name : parentPath + "/" + name;
+        addFolderNodeAt(parentPath, name, dataType, isUdt, parentPath.isEmpty() ? name : parentPath + "/" + name);
+    }
+
+    /** As above with an explicit path: an array element's path is the tag's path plus [i], not a child segment. */
+    private void addFolderNodeAt(String parentPath, String name, String dataType, boolean isUdt, String path) throws JSONException {
 
         JSONObject node = new JSONObject();
         node.put("name", name);
@@ -213,14 +316,20 @@ public class TagTreeBuilder {
      * Only returns tags (not folders) for simpler virtual scroll implementation.
      */
     public JSONArray getFlatTags(String parentPath, int offset, int limit) throws JSONException {
+        return getFlatTags(parentPath, offset, limit, "");
+    }
+
+    /** As above, keeping only tags whose path contains {@code search} (case-insensitive; empty keeps all). */
+    public JSONArray getFlatTags(String parentPath, int offset, int limit, String search) throws JSONException {
         JSONArray result = new JSONArray();
         List<JSONObject> allTags = new ArrayList<>();
 
         // Collect all leaf tags under the given path
         collectLeafTags(parentPath.isEmpty() ? null : parentPath, allTags);
+        allTags.removeIf(t -> !matchesSearch(t, search));
 
         // Sort alphabetically by path
-        allTags.sort((a, b) -> a.optString("path", "").compareToIgnoreCase(b.optString("path", "")));
+        allTags.sort((a, b) -> natural(a.optString("path", ""), b.optString("path", "")));
 
         // Apply pagination
         int end = Math.min(offset + limit, allTags.size());
@@ -245,13 +354,22 @@ public class TagTreeBuilder {
         }
     }
 
+    private static boolean matchesSearch(JSONObject tag, String search) {
+        return search == null || search.isBlank()
+            || tag.optString("path", "").toLowerCase(java.util.Locale.ROOT).contains(search.trim().toLowerCase(java.util.Locale.ROOT));
+    }
+
     public int getTotalFlatCount(String parentPath) {
+        return getTotalFlatCount(parentPath, "");
+    }
+
+    public int getTotalFlatCount(String parentPath, String search) {
         int count = 0;
         for (var entry : childrenByPath.entrySet()) {
             String path = entry.getKey();
             if (parentPath.isEmpty() || path.equals(parentPath) || path.startsWith(parentPath + "/")) {
                 for (JSONObject node : entry.getValue()) {
-                    if (!node.optBoolean("isFolder", false)) {
+                    if (!node.optBoolean("isFolder", false) && matchesSearch(node, search)) {
                         count++;
                     }
                 }

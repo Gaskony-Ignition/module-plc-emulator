@@ -53,10 +53,10 @@ describe('DashboardView', () => {
     })
     render(<DashboardView onNavigate={() => {}} />)
 
-    expect(await screen.findByText('Failed to load dashboard data')).toBeInTheDocument()
+    expect(await screen.findByText(/Could not load the dashboard\./)).toBeInTheDocument()
     fail = false
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
-    await waitFor(() => expect(screen.queryByText('Failed to load dashboard data')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText(/Could not load the dashboard\./)).not.toBeInTheDocument())
     expect(callsTo(fetchMock, '/devices')).toHaveLength(2)
     expect(statValue('Devices')).toBe('2')
   })

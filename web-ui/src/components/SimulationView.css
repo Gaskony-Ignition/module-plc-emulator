@@ -8,11 +8,18 @@
   flex-direction: column;
   width: 100%;
   height: 100%;
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: hidden; /* the heading is outside the one scroller, .view-body */
   padding: 24px;
   box-sizing: border-box;
   background: var(--bg-primary);
+}
+
+/* Everything under the heading: the view's one scroller. Nothing scrolls behind the heading because the heading is not in it. */
+.app-wrapper .simulation-view > .view-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 /* Header — floating gradient card (matches AI Terminal / Dashboard) */
@@ -396,10 +403,6 @@
   letter-spacing: 0.5px;
 }
 
-.app-wrapper .sim-tag-list-body {
-  max-height: 300px;
-  overflow-y: auto;
-}
 
 .app-wrapper .sim-tag-item {
   display: flex;
@@ -535,23 +538,19 @@
 }
 
 /* Scrollbars */
-.app-wrapper .simulation-view::-webkit-scrollbar,
-.app-wrapper .sim-tag-list-body::-webkit-scrollbar {
+.app-wrapper .simulation-view > .view-body::-webkit-scrollbar {
   width: 8px;
 }
 
-.app-wrapper .simulation-view::-webkit-scrollbar-track,
-.app-wrapper .sim-tag-list-body::-webkit-scrollbar-track {
+.app-wrapper .simulation-view > .view-body::-webkit-scrollbar-track {
   background: var(--bg-primary);
 }
 
-.app-wrapper .simulation-view::-webkit-scrollbar-thumb,
-.app-wrapper .sim-tag-list-body::-webkit-scrollbar-thumb {
+.app-wrapper .simulation-view > .view-body::-webkit-scrollbar-thumb {
   background: var(--border-light);
   border-radius: var(--radius-sm);
 }
 
-.app-wrapper .simulation-view::-webkit-scrollbar-thumb:hover,
-.app-wrapper .sim-tag-list-body::-webkit-scrollbar-thumb:hover {
+.app-wrapper .simulation-view > .view-body::-webkit-scrollbar-thumb:hover {
   background: var(--border-hover);
 }

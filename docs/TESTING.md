@@ -1,957 +1,179 @@
-# Logix PLC Emulator - Testing Guide
+# Testing
 
-**Version**: 11.1.9
-**Last Updated**: 2026-12-11
+Two kinds of test, and only one of them counts as coverage of an action.
 
-Automated tests are listed first (what they run, what they cover and what they do not). The sections
-from [Installation Testing](#installation-testing) on are a manual checklist to run against a real
-gateway; "checked by hand" is not coverage and nothing in them counts in the inventory.
+| Kind | Where | Runs | Counts as coverage |
+| --- | --- | --- | --- |
+| **Real-gateway suite** | `test/real` | a throwaway Ignition 8.3.10 gateway in Docker, a headless Chromium at 1366x640 and a real OPC UA client | **Yes** |
+| Unit tests | `gateway/src/test` (JUnit 5, Mockito, AssertJ), `web-ui/src/**/*.test.ts(x)` (Vitest, jsdom) | one JVM, or jsdom, with the gateway, servlet, OPC UA server and `fetch` faked | No: they guard logic, they do not show an action works |
 
-## Table of Contents
+## Run the real-gateway suite
 
-1. [Automated tests](#automated-tests)
-2. [Action inventory](#action-inventory)
-3. [Suites](#suites)
-4. [Installation Testing](#installation-testing)
-5. [Device Configuration Testing](#device-configuration-testing)
-6. [File Upload Testing](#file-upload-testing)
-7. [Tag Creation Testing](#tag-creation-testing)
-8. [Security Testing](#security-testing)
-9. [Gateway Config Integration Testing](#gateway-config-integration-testing)
-10. [Cross-Platform Testing](#cross-platform-testing)
-11. [Performance Testing](#performance-testing)
-12. [Regression Testing Checklist](#regression-testing-checklist)
-13. [Test Data Files](#test-data-files)
-14. [Troubleshooting Test Failures](#troubleshooting-test-failures)
+You need Docker, Node 18+, Java 17 and Gradle (the wrapper is included) to build the module once (`./gradlew build` in the repo
+root leaves `build/LogixPLCEmulator-<version>.unsigned.modl`; or a signed file named in `PLC_MODL`), and Chromium for Playwright (`npx playwright install chromium`).
 
----
+```bash
+cd test/real
+npm install
+npx playwright install chromium     # once; or set CHROMIUM_PATH to a Chromium you already have
+npm test                            # about 10 minutes
+```
 
-## Automated tests
+`npm test` pulls `inductiveautomation/ignition:8.3.10` if needed, starts a gateway, installs the module,
+clicks through the commissioning page's *Trust Unsigned Module* step, signs in with a random admin
+password it never writes anywhere, runs the four phases and removes the container. The exit code is 1
+if any check failed. `ONLY=rest,opcua npm test` runs some phases (`rest`, `opcua`, `config`, `ui`);
+`KEEP_GATEWAY=1` leaves the gateway up afterwards and prints its container name and URL.
+The ports are random free ones unless `GATEWAY_PORT` and `OPCUA_PORT` are set. Each run names its own container; set `GATEWAY_CONTAINER` to
+choose the name. For development only, `REUSE_GATEWAY_URL`, `REUSE_GATEWAY_PASSWORD` and `GATEWAY_CONTAINER` (the container the gateway runs in, which the harness reads and writes files in), and `REUSE_OPCUA_URL`, run the phases against a
+gateway you already started with the module installed and the OPC UA server opened as `rig.js` does.
 
-All of these are unit tests: they run in one JVM or in jsdom, with the Gateway, the servlet
-request/response, the OPC UA server and `fetch` faked. None of them runs against a real gateway, a real
-browser or a real OPC UA client, so none counts as coverage in the inventory below.
+### Release run: test a signed `.modl`
 
-| Where | Command (repo root) | Last result |
-|-------|---------------------|----------------------|
-| Gateway (JUnit 5, Mockito, AssertJ) | `./gradlew test` | 641 tests, 0 failed, 2 skipped (`L5KRealFileIntegrationTest`, which skips when its real export files are absent) |
-| Fidelity subset (`@Tag("fidelity")`, runs inside `test` too) | `./gradlew :gateway:fidelityTest` | 20 tests, 0 failed |
-| Web UI (Vitest, jsdom) | `cd web-ui && npm test` | 9 files, 42 tests, 0 failed |
+```bash
+PLC_MODL=/absolute/path/LogixPLCEmulator-<version>.modl npm test
+```
 
-Test sources: `gateway/src/test/java/` (data in `gateway/src/test/resources/`) and `web-ui/src/**/*.test.ts(x)`.
-Reports: `gateway/build/reports/tests/test/index.html`, JaCoCo in `gateway/build/reports/jacoco/`.
+With `PLC_MODL` set, `rig.js` installs that file instead of `build/*.unsigned.modl`. The file **must be signed** (it holds
+`certificates.p7b`); an unsigned one is refused, so unset `PLC_MODL` to test the unsigned build. The gateway starts **without**
+`-Dignition.allowunsignedmodules=true`. A signed module on 8.3.10 never shows the commissioning page's Trust step, so the rig records the
+acceptance the way the gateway does: it puts the file in `data/var/ignition/modl/` and adds to `data/modules.json`, under the module id,
+`{"filename": …, "onStartup": "enabled", "certFingerprint": <SHA-1 of the first certificate in certificates.p7b>}`, plus
+`licenseAgreementHash` (CRC32 of the licence file) when `module.xml` names a `<license>`. It then waits for the gateway to be RUNNING,
+checks that no unsigned flag was passed, and checks the module answers `/data/logixemulator/health`.
+`openssl` must be on the PATH (only for a PKCS7 chain or a bare DER certificate; `certificates.p7b` in a real signed build is concatenated PEM `CERTIFICATE` blocks, which are read without it).
 
-Security tests: `MutatingRoutesRoleTest` (role gate on the 7 mutating routes), `DeviceControllerUploadSizeTest`
-(Max File Size setting), `GatewayAuthHelperTest`, `FileUploadRoutesSecurityTest` (tests `PathSecurity` only;
-it has no authentication or role tests), `FileValidatorTest`. Details in `docs/SECURITY_TESTING.md`.
+**Not proven:** there is no signing key here (and the brief for this repository says not to add one), so the signed route has never
+run against a real signed file. What was checked: the certificate and licence parsing, against a PEM bundle of certificates, a PEM PKCS7 chain, a DER PKCS7 chain and a bare DER certificate
+made with `openssl` (the fingerprint matched `openssl x509 -fingerprint -sha1`; the CRC32 matched its test vector), and the refusal of an unsigned file.
+Whether the gateway accepts the `modules.json` entry is for the first release run to show.
 
-`L5XParserTest` still runs, but `L5XParser` is not registered with `ParserFactory`: L5X withdrawn in
-11.0.0, and an `.l5x` upload is rejected with guidance to re-export as L5K.
+Run it as an ordinary user who can use Docker (a member of the `docker` group). The harness writes nothing to the host from a
+container: there are no bind mounts, and files are read out of the container with `docker exec … cat`, not `docker cp`, so no file
+is created owned by root or by the gateway's user. `npm install` and Playwright's browser download are the only other writers, and they
+run as the caller. Checked by running the whole suite as a non-root user and listing every root-owned file that appeared (no file came from the harness).
+That run used the unsigned build: the harness has the same host-side behaviour on both routes.
+
+The suite creates five extra Administrator users and one Operator user on the throwaway gateway: the
+module rate-limits per user and the suite signs each phase in as its own, and the Operator proves the role gate.
+
+| File | Phase | What it drives |
+| --- | --- | --- |
+| `suite-rest.js` | `rest` | The module's REST routes, as Administrator, Operator and anonymous callers |
+| `suite-opcua.js` | `opcua` | A device built from a real L5K export, through the gateway's own OPC UA server with a real client |
+| `suite-config.js` | `config` | The gateway's *Connections → Devices → Connections* pages in Chromium |
+| `suite-ui.js` | `ui` | The module's own page in Chromium |
+| `rig.js`, `gateway.js`, `kit.js`, `opc.js`, `lib.js`, `browser.js`, `run.js` | | The harness |
+| `fixtures/` | | `plant-a.l5k`, `plant-b.l5k` (two versions of one small export), `demo-plant.l5k` (a synthetic plant: UDTs, arrays, programs, 392 tags), `plant.json`, `plant.csv` |
+
+Every check does the action and then reads the result where it lands: a file on the gateway's disk,
+the tag tree, the value a real OPC UA client reads, the platform's config API. A message on the page is
+only the thing being tested, never the proof. Checks never retry a failed assertion; the only polling is
+waiting for something that happens in the background (a reload, a simulation tick).
 
 ## Action inventory
 
-One row per thing a user or a client can do. A row is covered only when an existing test does the action
-on the real surface (real gateway, real browser, real OPC UA client) and checks the real result. There is
-no such test yet, so every row is uncovered; `(unit: ...)` names the closest mocked unit test, which does
-not count.
+Everything a person or a caller can do. *Test* is the file in `test/real` that holds the check, then the title of the check.
 
 | Action | Surface | Test | Suite |
 | ------ | ------- | ---- | ----- |
-| Upload a PLC file to a device (`POST /upload?device=`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/DeviceControllerTest.java`, `DeviceControllerUploadSizeTest.java`, `MutatingRoutesRoleTest.java`) |  |
-| List devices (`GET /devices`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/DeviceControllerTest.java`) |  |
-| Device status (`GET /device/:name/status`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/DeviceControllerTest.java`) |  |
-| Delete a device file (`DELETE /device/:name/delete`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/DeviceControllerTest.java`, `MutatingRoutesRoleTest.java`) |  |
-| List file versions (`GET /device/:name/versions`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/VersionControllerTest.java`) |  |
-| Revert to a file version (`POST /device/:name/versions/revert`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/VersionControllerTest.java`, `MutatingRoutesRoleTest.java`) |  |
-| Get tag tree (`GET /device/:name/tags`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/TagControllerTest.java`) |  |
-| Get tag children (`GET /device/:name/tags/children`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/TagControllerTest.java`) |  |
-| Get live tag values (`GET /device/:name/tags/live`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/TagControllerTest.java`) |  |
-| List simulated tags (`GET /device/:name/tags/simulated`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/SimulationControllerTest.java`) |  |
-| Write a tag value (`POST /device/:name/tag/write`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/SimulationControllerTest.java`, `MutatingRoutesRoleTest.java`) |  |
-| Toggle simulation on one tag (`POST /device/:name/tag/simulate`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/SimulationControllerTest.java`, `MutatingRoutesRoleTest.java`) |  |
-| Bulk simulation by scope (`POST /device/:name/simulation/scope`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/SimulationControllerTest.java`, `MutatingRoutesRoleTest.java`) |  |
-| Bulk simulation, all tags (`POST /device/:name/simulation/all`) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/SimulationControllerTest.java`, `MutatingRoutesRoleTest.java`) |  |
-| System stats (`GET /system/stats`) | Gateway REST | uncovered |  |
-| System logs (`GET /system/logs`) | Gateway REST | uncovered |  |
-| Health check (`GET /health`, public) | Gateway REST | uncovered |  |
-| Auth status (`GET /auth/status`, public) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/GatewayAuthHelperTest.java`) |  |
-| Auth check (`GET /auth/check`, public) | Gateway REST | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/GatewayAuthHelperTest.java`) |  |
-| Create a device (Config > OPC UA > Device Connections > Logix PLC Emulator) | Gateway config | uncovered |  |
-| Edit a device: parser type, auto-reload, reload interval, Max File Size (MB) | Gateway config | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/web/controller/DeviceControllerUploadSizeTest.java`) |  |
-| Edit a device: simulation settings (enable, update interval, default pattern) | Gateway config | uncovered |  |
-| Create or edit a device with L5K/JSON/CSV file content (paste or upload in the config form) | Gateway config | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/device/FilePreparationTest.java`) |  |
-| Enable, disable or delete a device | Gateway config | uncovered |  |
-| Open each of the five views from the sidebar (Dashboard, Devices, Tags, Simulation, Diagnostics) | Web page | uncovered (unit: `web-ui/src/App.test.tsx`) |  |
-| Collapse and expand the sidebar | Web page | uncovered |  |
-| Open the standalone page from the sidebar | Web page | uncovered |  |
-| Dashboard: quick actions to Devices, Tags and Diagnostics; Retry | Web page | uncovered (unit: `web-ui/src/components/DashboardView.test.tsx`) |  |
-| Devices: refresh, select a device | Web page | uncovered (unit: `web-ui/src/components/DeviceManagerView.test.tsx`) |  |
-| Devices: open the upload panel, choose a file, clear it | Web page | uncovered (unit: `web-ui/src/components/DeviceManagerView.test.tsx`) |  |
-| Devices: Upload (apply the chosen file to the device) | Web page | uncovered (unit: `web-ui/src/components/DeviceManagerView.test.tsx`) |  |
-| Devices: Delete file, confirm or cancel | Web page | uncovered (unit: `web-ui/src/components/DeviceManagerView.test.tsx`) |  |
-| Devices: Revert to a version, confirm or cancel (versions panel) | Web page | uncovered |  |
-| Tags: refresh, tree and flat view, expand a node, load more, search | Web page | uncovered (unit: `web-ui/src/components/TagBrowserView.test.tsx`) |  |
-| Tags: live values on and off | Web page | uncovered (unit: `web-ui/src/components/TagBrowserView.test.tsx`) |  |
-| Tags: Write (open the dialog, confirm or cancel) | Web page | uncovered (unit: `web-ui/src/components/TagBrowserView.test.tsx`) |  |
-| Tags: toggle simulation on one tag | Web page | uncovered (unit: `web-ui/src/components/TagBrowserView.test.tsx`) |  |
-| Tags: copy a tag path | Web page | uncovered |  |
-| Simulation: refresh, Retry, expand a device | Web page | uncovered (unit: `web-ui/src/components/SimulationView.test.tsx`) |  |
-| Simulation: Enable All and Disable All | Web page | uncovered (unit: `web-ui/src/components/SimulationView.test.tsx`) |  |
-| Simulation: enable or disable by scope (Controller:Global, Programs) | Web page | uncovered (unit: `web-ui/src/components/SimulationView.test.tsx`) |  |
-| Simulation: toggle one tag | Web page | uncovered (unit: `web-ui/src/components/SimulationView.test.tsx`) |  |
-| Diagnostics: refresh, Retry | Web page | uncovered (unit: `web-ui/src/components/DiagnosticsView.test.tsx`) |  |
-| Diagnostics: log level filter, pause the log, auto-scroll | Web page | uncovered (unit: `web-ui/src/components/DiagnosticsView.test.tsx`) |  |
-| Browse a device's tag tree from an OPC UA client | OPC UA | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/device/AddressSpaceBuilderFidelityTest.java`) |  |
-| Read an emulated tag from an OPC UA client | OPC UA | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/device/AddressSpaceBuilderIntegrationTest.java`) |  |
-| Write an emulated tag from an OPC UA client (writable and read-only) | OPC UA | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/device/TagWriteDispatcherTest.java`) |  |
-| Subscribe to an emulated tag and receive value changes | OPC UA | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/OpcUaSimulationEngineTest.java`) |  |
-| Reload the tags when the device file changes on disk (hot reload) | Background job | uncovered |  |
-| Simulation engine updates simulated tag values each tick | Background job | uncovered (unit: `gateway/src/test/java/com/inductiveautomation/logixemulator/gateway/OpcUaSimulationEngineTest.java`) |  |
+| Upload a PLC file to a device (`POST /upload?device=`) | REST | `test/real/suite-rest.js` Upload an L5K to a device…; Upload refuses what it cannot use…; Upload honours the device Max File Size (MB) | real |
+| List devices (`GET /devices`) and device status (`GET /device/:name/status`) | REST | `test/real/suite-rest.js` A new device without a file waits for one and lists in /devices and /device/:name/status | real |
+| Delete a device file (`DELETE /device/:name/delete`), then upload again | REST | `test/real/suite-rest.js` Delete a device file: it leaves the disk… (browses the device before and after, checks the history stays on disk) | real |
+| Upload history per file name | REST | `test/real/suite-rest.js` Upload history is kept per file name… | real |
+| List file versions (`GET /device/:name/versions`) and revert (`POST …/versions/revert`) | REST | `test/real/suite-rest.js` List and revert file versions… | real |
+| Tag tree, children and flat search (`GET /device/:name/tags`, `…/tags/children`) | REST | `test/real/suite-rest.js` Tag tree, children and flat search return the device's tags | real |
+| Live tag values (`GET /device/:name/tags/live`), and its rate budget (a Live view polls every second) | REST | `test/real/suite-rest.js` Live values are the server's current values…; The Live view's polling budget outlasts a day open… | real |
+| List simulated tags (`GET /device/:name/tags/simulated`) and toggle one tag (`POST …/tag/simulate`) | REST | `test/real/suite-rest.js` Simulate one tag… | real |
+| Bulk simulation by scope (`POST …/simulation/scope`) | REST | `test/real/suite-rest.js` Simulate by scope… | real |
+| Bulk simulation, all tags (`POST …/simulation/all`) | REST | `test/real/suite-rest.js` Simulate all…; Simulation routes refuse a device whose simulation setting is off… | real |
+| Write a tag value (`POST …/tag/write`) | REST | `test/real/suite-rest.js` Write a tag over REST…; Write refuses a read-only tag (403) and text that is not a number (400)… | real |
+| System stats (`GET /system/stats`) | REST | `test/real/suite-rest.js` Health, auth status and auth check answer without signing in; stats need a session | real |
+| Health, auth status, auth check (public) | REST | `test/real/suite-rest.js` Health, auth status and auth check answer…; Signed in, auth status and auth check report the session | real |
+| Role gate: Operator may read, may not change | REST | `test/real/suite-rest.js` Operator role… | real |
+| Rate limit on changes (429) | REST | `test/real/suite-rest.js` Mutating routes are rate limited per user… | real |
+| Create a device (Connections → Devices → Connections → Create Device Connection) | Gateway page | `test/real/suite-config.js` Create a device on Connections > Devices > Connections… | real |
+| Edit a device: parser type, auto-reload, reload interval, Max File Size (MB) | Gateway page | `test/real/suite-config.js` Edit a device: Parser Type, Auto-reload… | real |
+| Edit a device: simulation settings (enable, update interval, default pattern) | Gateway page | `test/real/suite-config.js` Edit a device: Enable Simulation… ; A bad Update Interval is refused… | real |
+| Give a device file content through its configuration (L5K, JSON, CSV) | Platform config API | `test/real/suite-config.js` A file given to the device through its configuration… | real |
+| Disable, enable, delete a device | Gateway page | `test/real/suite-config.js` Disable, enable and delete a device on the Connections page… | real |
+| Browse a device's tree from an OPC UA client | OPC UA | `test/real/suite-opcua.js` Browse: a device made from an L5K export…; The Tag Browser's tags and the live values match the OPC UA server node for node | real |
+| Read an emulated tag | OPC UA | `test/real/suite-opcua.js` Read: values and OPC UA data types follow the Logix types | real |
+| Write an emulated tag (writable, read-only) | OPC UA | `test/real/suite-opcua.js` Write from an OPC UA client…; A read-only tag … is not writable for an OPC UA client | real |
+| Subscribe and receive simulated values | OPC UA | `test/real/suite-opcua.js` Subscribe: a client is pushed the values of a simulated tag… | real |
+| Write to a simulated tag from an OPC UA client | OPC UA | `test/real/suite-opcua.js` A write from an OPC UA client to a simulated tag is overwritten at the next tick… | real |
+| Simulation engine updates values each tick; a module write re-bases a simulated tag | Background job | `test/real/suite-opcua.js` Subscribe…; A value written through the module to a simulated tag becomes the baseline… | real |
+| Hot reload when the file changes on disk | Background job | `test/real/suite-opcua.js` Hot reload: changing the device file on disk…; Hot reload, incremental…; Hot reload: a structure with a STRING array member… (a new structure is built by the full rebuild; the value-only diff of those elements is `IncrementalAddressSpaceUpdaterTest`, JUnit) | real |
+| Open Dashboard, Devices, Tags, Simulation from the sidebar | Module page | `test/real/suite-ui.js` Sidebar: each of the four views opens… | real |
+| Collapse and expand the sidebar (button and Ctrl+B) | Module page | `test/real/suite-ui.js` Sidebar: collapse and expand | real |
+| Skip link | Module page | `test/real/suite-ui.js` Skip link moves keyboard focus to the main content | real |
+| Status bar counts | Module page | `test/real/suite-ui.js` Status bar shows the gateway's device and simulating counts | real |
+| Session ended: login prompt and link | Module page | `test/real/suite-ui.js` When the gateway says the session is gone… | real |
+| Dashboard: counts, View Devices, Browse Tags | Module page | `test/real/suite-ui.js` Dashboard: the counts match the gateway… | real |
+| Dashboard: error message and Retry | Module page | `test/real/suite-ui.js` Dashboard: when the gateway cannot be reached… (requests are aborted in the browser) | real |
+| Devices: refresh, select a device | Module page | `test/real/suite-ui.js` Devices: refresh and select a device… | real |
+| Devices: hide and show the upload panel | Module page | `test/real/suite-ui.js` Devices: the upload panel hides and shows | real |
+| Devices: choose a file, Clear | Module page | `test/real/suite-ui.js` Devices: choose a file and Clear drops it… | real |
+| Devices: drop a file on the upload box | Module page | `test/real/suite-ui.js` Devices: dropping a file on the upload box… | real |
+| Devices: Upload | Module page | `test/real/suite-ui.js` Devices: Upload applies the chosen file… | real |
+| Devices: an upload the gateway refuses | Module page | `test/real/suite-ui.js` Devices: an upload the gateway refuses… | real |
+| Devices: Revert to a version (cancel, confirm) | Module page | `test/real/suite-ui.js` Devices: File Versions lists the uploads and Revert… | real |
+| Devices: Delete PLC File (Escape, cancel, confirm) | Module page | `test/real/suite-ui.js` Devices: Delete PLC File asks first…; Devices: a device with no file has nothing to delete… | real |
+| Tags: select a device, tree view, expand a folder, Tree/Flat toggle | Module page | `test/real/suite-ui.js` Tags: select a device, the tree shows…; Tags: flat view lists every tag… (Tree and Flat) | real |
+| Tags: Load more | Module page | `test/real/suite-ui.js` Tags: Load more pages a folder of 450 tags… | real |
+| Tags: flat view and Search | Module page | `test/real/suite-ui.js` Tags: flat view lists every tag… | real |
+| Tags: Live on and off | Module page | `test/real/suite-ui.js` Tags: Live shows the value a real client reads… | real |
+| Tags: Write (open, cancel, confirm) | Module page | `test/real/suite-ui.js` Tags: Write opens a dialog… | real |
+| Tags: a write the gateway refuses | Module page | `test/real/suite-ui.js` Tags: a write the gateway refuses stays open… | real |
+| Tags: simulate one tag (lightning button) | Module page | `test/real/suite-ui.js` Tags: the lightning button starts and stops simulation… | real |
+| Tags: Copy path | Module page | `test/real/suite-ui.js` Tags: Copy path puts the tag path on the clipboard | real |
+| Tags: Refresh | Module page | `test/real/suite-ui.js` Tags: Refresh picks up a change made outside the page | real |
+| Simulation: device list, refresh, switched-off notice | Module page | `test/real/suite-ui.js` Simulation: devices list with their state… | real |
+| Simulation: Enable All, Disable All | Module page | `test/real/suite-ui.js` Simulation: Enable All and Disable All… | real |
+| Simulation: Start/Stop Global, Start/Stop Programs | Module page | `test/real/suite-ui.js` Simulation: Start Programs / Start Global… | real |
+| Simulation: stop one tag | Module page | `test/real/suite-ui.js` Simulation: the stop button beside a simulated tag… | real |
+| Every page and dialog at 1366x640: scrolling and layout (see below the table) | Module page | `test/real/suite-ui.js` No page scroll and no stray scroll bars at 1366x640… | real |
+| Simulation: gateway refusal, unreachable gateway, Retry | Module page | `test/real/suite-ui.js` Simulation: when the gateway refuses or cannot be reached… (the unreachable part aborts requests in the browser) | real |
+
+*Suite* is `real`, the one real-gateway run (see *Suites*); the file named in *Test* is the phase that holds the check.
+
+Layout and scrolling at 1366x640: the gateway's own content area never scrolls and no page scrolls sideways. Dashboard fits. Tags: the tag list is the one scroller, with the heading, picker, search, view toggle and column headings fixed above it. Devices and Simulation: the part under the heading is the one scroller (`.view-body`) and the heading sits flush above it, fully visible; Devices' file-version history grows by a row per kept upload, so it cannot always fit. At most one scroller per page and none inside another; dialogs have none.
 
 ## Suites
 
-No real-surface suite exists yet, so no suite is named in the inventory. When one is written (real gateway
-REST, Playwright against the gateway page, an OPC UA client), name it in the Suite column and add its row here:
-
 | Suite | Command |
 | ----- | ------- |
+| real | `bash -O extglob -c 'f=(build/LogixPLCEmulator-!(*.unsigned).modl); [ ${#f[@]} -eq 1 ] && [ -f "${f[0]}" ] || { echo "need exactly one signed .modl in build/" >&2; exit 1; }; cd test/real && npm ci && PLC_MODL="$OLDPWD/${f[0]}" npm test'` |
 
----
+`real` is the whole real-gateway run: the four phases (`rest`, `opcua`, `config`, `ui`) start one gateway between them and are not separate
+suites. The command is the release run (see *Release run* above): from the repository root, on a clean tree, with the signed `.modl` in `build/`.
+It stops with exit 1 if `build/` holds no signed file or more than one, and `npm test` exits 0 only if every check passed. Everyday runs
+without a signed file use `cd test/real && npm test` (the unsigned build).
 
-## Installation Testing
+## Limits of what the suite can drive
 
-### Pre-Build Testing
+| Action | Why it is not driven |
+| ------ | -------------------- |
+| Install the signed `.modl` | There is no signing key here and no key is kept in the repository, so the signed route of `PLC_MODL` (see *Release run*) has never been run against a real signed file. By default the suite installs the unsigned build the way the commissioning page allows. |
+| Anything in the Designer or on another gateway version | The suite runs one gateway version (8.3.10) and the module has no Designer scope. |
+| The "Unable to connect… Retrying" banner when the gateway is down for several health checks | The page backs off 10 s, 20 s, 30 s between checks; the check would add a minute for a banner. |
+| Other browsers | Headless Chromium only. |
 
-#### ✓ Build Module from Source
 
-```bash
-cd modules/ignition-module-plc-emulator
-./gradlew clean build
-```
+## Break checks
 
-**Expected output**:
-```
-BUILD SUCCESSFUL in 45s
-16 actionable tasks: 16 executed
-```
+A check that cannot fail is worth nothing, so each new or changed check was run against a deliberately
+broken module and seen to fail, then the break was reverted. The breaks, and the checks that caught
+them, are listed in the message of the commit that records the full run (search the log for "break-check").
 
-**Verify module file**:
-```bash
-ls -lh build/LogixPLCEmulator-{version}.modl
-```
-
-Expected size: ~12-15MB
-
-#### ✓ Verify Module Contents
+## Unit tests
 
 ```bash
-unzip -l build/LogixPLCEmulator-{version}.modl | head -20
+./gradlew test                          # Java: gateway/src/test
+./gradlew :gateway:fidelityTest         # the @Tag("fidelity") subset (address and tree fidelity against a real-world export corpus)
+cd web-ui && npm test                   # React views in jsdom
 ```
 
-**Required files**:
-- `module.xml`
-- `gateway.jar`
-- `designer.jar`
-- `common.jar`
-- `lib/` directory with dependencies
-
-### Gateway Installation
-
-#### ✓ Install Module
-
-1. Navigate to **Gateway Config → System → Modules**
-2. Click **"Install or Upgrade a Module"**
-3. Upload `LogixPLCEmulator-{version}.modl`
-4. Click **"Install"**
-5. Gateway prompts for restart
-6. Click **"Restart"**
-
-**Expected behaviour**:
-- Installation starts without errors
-- Gateway restarts automatically
-- Module appears in list with "RUNNING" status
-
-#### ✓ Verify Installation
-
-Check module details:
-- **Name**: Logix PLC Emulator
-- **Version**: 11.1.9
-- **License**: Free Module
-- **Scopes**: G (Gateway only)
-- **Status**: Running
-
-#### ✓ Check Gateway Logs
-
-```bash
-tail -f /usr/local/ignition/logs/wrapper.log
-```
-
-**Expected log entries**:
-```
-INFO  [SimulatorModuleHook] Logix PLC Emulator module starting...
-INFO  [SimulatorModuleHook] Registered Logix PLC Emulator device driver
-INFO  [SimulatorModuleHook] Logix PLC Emulator module started successfully
-```
-
-**No errors should appear** during startup.
-
-### Post-Installation Verification
-
-#### ✓ Device Type Registration
-
-1. Navigate to **Config → Devices → Create New Device**
-2. In the device type dropdown, verify **"Logix PLC Emulator"** appears
-
-#### ✓ Sidebar Menu (Optional Feature)
-
-1. Navigate to **Gateway Config**
-2. Check left sidebar for **"Logix PLC Emulator"** menu item (if implemented)
-
----
-
-## Device Configuration Testing
-
-### Test Case 1: Create Device Without File
-
-**Purpose**: Verify device can be created in "waiting" state
-
-**Steps**:
-1. Go to **Config → Devices → Create New Device**
-2. Select **"Logix PLC Emulator"**
-3. Enter device name: `TestDevice1`
-4. Select parser type: **Rockwell L5K**
-5. Leave **PLC File Content** empty
-6. Click **"Save"**
-
-**Expected Result**:
-- Device created successfully
-- Status: **"Ready - Waiting for file upload"**
-- No tags created yet
-- No errors in logs
-
-**Verification**:
-```bash
-grep "TestDevice1" /usr/local/ignition/logs/wrapper.log
-```
-
-Should show device registration but no tag creation.
-
-### Test Case 2: Create Device With File Content
-
-**Purpose**: Verify immediate tag creation when file provided
-
-**Steps**:
-1. Create new device: `TestDevice2`
-2. Select parser type: **Rockwell L5K**
-3. Paste valid L5K content into **PLC File Content** field
-4. Set **File Name**: `test.L5K`
-5. Click **"Save"**
-
-**Expected Result**:
-- Device created successfully
-- Status: **"Running - X tags"** (where X = tag count from file)
-- Tags visible in OPC browser
-- Logs show successful parsing and tag creation
-
-**Verification**:
-```bash
-grep -A 5 "TestDevice2.*tags created" /usr/local/ignition/logs/wrapper.log
-```
-
-### Test Case 3: Edit Device and Upload File
-
-**Purpose**: Verify file upload button functionality
-
-**Steps**:
-1. Edit existing device `TestDevice1`
-2. Click **"📁 Upload PLC File"** button
-3. Select a `.L5K` file
-4. Verify file content populates textarea
-5. Click **"Save"**
-
-**Expected Result**:
-- File content appears in textarea
-- File name auto-populated
-- Tags created after save
-- Device status changes to "Running"
-
-**Note**: If upload button doesn't appear, use copy/paste method (see Method 3 in QUICK_START.md)
-
----
-
-## File Upload Testing
-
-### Test Case 1: Upload Valid L5K File
-
-**Endpoint**: `/res/logixemulator/edit-program.html`
-
-**Steps**:
-1. Navigate to Edit Program page
-2. Drag and drop `sample.L5K` file
-3. Observe upload progress
-4. Check response message
-
-**Expected Result**:
-```json
-{
-  "success": true,
-  "message": "File uploaded successfully",
-  "filename": "sample.L5K",
-  "size": 12345,
-  "tags_created": 42
-}
-```
-
-**Verification**:
-- Response status: 200 OK
-- Tags visible in OPC browser
-- Logs show parsing success
-
-### Test Case 2: Upload an L5X File (must be rejected)
-
-**File**: `controller.L5X` (Rockwell XML export)
-
-**Steps**:
-1. Attempt to upload the L5X file via Edit Program page
-2. Verify it is rejected, not parsed (L5X withdrawn in 11.0.0)
-
-**Expected Result**:
-- File parsed successfully
-- UDTs expanded correctly
-- Predefined types (TIMER, COUNTER, PID) expanded
-- All 22 Rockwell types supported
-
-### Test Case 3: Upload JSON File
-
-**File**: `tags.json`
-
-**Sample content**:
-```json
-{
-  "controller": "MyController",
-  "tags": [
-    {
-      "name": "Motor1_Speed",
-      "type": "REAL",
-      "scope": "Controller:Global"
-    },
-    {
-      "name": "Counter1",
-      "type": "DINT",
-      "scope": "Program:MainProgram"
-    }
-  ]
-}
-```
-
-**Expected Result**:
-- JSON parsed successfully
-- Tags created with correct data types
-- Scope hierarchy preserved
-
-### Test Case 4: Upload CSV File
-
-**File**: `tags.csv`
-
-**Sample content**:
-```csv
-TagName,DataType,Scope
-Motor1_Speed,REAL,Controller:Global
-Motor1_Running,BOOL,Controller:Global
-Counter1,DINT,Program:MainProgram
-```
-
-**Expected Result**:
-- CSV parsed successfully
-- Tags created with correct data types
-- Scope hierarchy preserved
-
-### Test Case 5: Empty File Rejection
-
-**File**: `empty.L5K` (0 bytes)
-
-**Expected Result**:
-```json
-{
-  "success": false,
-  "error": "File is empty"
-}
-```
-
-- Response status: 400 Bad Request
-- No tags created
-- Logs show validation failure
-
-### Test Case 6: Oversized File Rejection
-
-**File**: `huge.L5K` (60MB)
-
-> The real limit is 50MB (`FileValidator.DEFAULT_MAX_SIZE_MB`). Use a file well over that
-> threshold — an 11MB or 12MB file is accepted, not rejected.
-
-**Expected Result**:
-```json
-{
-  "success": false,
-  "error": "File too large: 60 MB exceeds max 50 MB"
-}
-```
-
-- Response status: 413 Payload Too Large
-- Upload rejected before reading content
-- DoS attack prevented
-
-### Test Case 7: Invalid File Type Rejection
-
-**File**: `malware.exe`
-
-**Expected Result**:
-```json
-{
-  "success": false,
-  "error": "Invalid file type. Supported: .l5k, .json, .csv"
-}
-```
-
-- Response status: 400 Bad Request
-- File rejected by extension and content validation
-
----
-
-## Tag Creation Testing
-
-### Test Case 1: Basic Tag Creation
-
-**Input**: L5K file with 5 DINT tags
-
-**Expected OPC-UA Structure**:
-```
-[ns=1;s=TestDevice]/
-└── Controller:Global/
-    ├── Tag1 (Int32)
-    ├── Tag2 (Int32)
-    ├── Tag3 (Int32)
-    ├── Tag4 (Int32)
-    └── Tag5 (Int32)
-```
-
-**Verification**:
-1. Open **Designer → Tools → OPC Browser**
-2. Navigate to device folder
-3. Verify all 5 tags present
-4. Verify data types correct (Int32)
-
-### Test Case 2: UDT Tag Creation
-
-**Input**: L5K with UDT definition and instance
-
-**UDT Definition**:
-```
-TYPE MyMotor
-  Speed : REAL;
-  Running : BOOL;
-  Alarm : BOOL;
-END_TYPE
-
-TAG Motor1 : MyMotor;
-```
-
-**Expected OPC-UA Structure**:
-```
-[ns=1;s=TestDevice]/
-└── Controller:Global/
-    └── Motor1/ (Folder)
-        ├── Speed (Float)
-        ├── Running (Boolean)
-        └── Alarm (Boolean)
-```
-
-**Verification**:
-- UDT appears as folder, not single tag
-- Member variables appear as individual tags
-- Data types correct
-
-### Test Case 3: Predefined Type Expansion
-
-**Input**: L5K with TIMER, COUNTER, PID tags
-
-**Expected**:
-- **TIMER** expands to: PRE, ACC, EN, TT, DN (5 members)
-- **COUNTER** expands to: PRE, ACC, CU, CD, DN, OV, UN (7 members)
-- **PID** expands to: 14 members (PV, SP, CV, etc.)
-
-**Verification**:
-- All members appear as separate tags
-- Data types match Rockwell specification
-
-### Test Case 4: Array Tag Creation
-
-**Input**: L5K with array tag
-
-```
-TAG Speeds : ARRAY[0..9] OF REAL;
-```
-
-**Expected OPC-UA Structure**:
-```
-[ns=1;s=TestDevice]/
-└── Controller:Global/
-    └── Speeds/ (Folder)
-        ├── [0] (Float)
-        ├── [1] (Float)
-        ...
-        └── [9] (Float)
-```
-
-**Verification**:
-- Array appears as folder
-- Each element is individual tag
-- Indexing correct
-
----
-
-## Security Testing
-
-### Test Case 1: Authentication Enforcement
-
-**Purpose**: Verify unauthenticated uploads are blocked
-
-**Test**:
-```bash
-curl -X POST http://localhost:8088/data/logixemulator/upload \
-  -H "Content-Type: multipart/form-data" \
-  -F "file=@test.L5K"
-```
-
-**Expected Result**:
-- Response status: **401 Unauthorized**
-- Response body: `{"error": "Authentication required"}`
-- File NOT uploaded
-- Logs show authentication failure
-
-**Automated Test**: `MutatingRoutesRoleTest.anonymousGets401` (handler level). A non-admin signed-in user gets 403: `MutatingRoutesRoleTest.nonAdminGets403`.
-
-### Test Case 2: Path Traversal Protection
-
-**Purpose**: Verify path traversal attacks are blocked
-
-**Test payloads**:
-```
-../../../etc/passwd
-..\\..\\windows\\system32\\config
-/etc/shadow
-%2e%2e%2fpasswd
-```
-
-**Expected Result**:
-- Response status: **400 Bad Request**
-- Response body: `{"error": "Invalid filename"}`
-- File NOT uploaded
-- Logs show path traversal attempt detected
-
-**Automated Tests**:
-- `FileUploadRoutesSecurityTest.testSanitizeFileNameRejectsParentDirectory()`
-- `FileUploadRoutesSecurityTest.testSanitizeFileNameRejectsAbsolutePaths()`
-- `FileUploadRoutesSecurityTest.testSanitizeDeviceNameRejectsPathTraversal()`
-
-### Test Case 3: XXE Attack Prevention
-
-**Purpose**: Verify XML External Entity attacks are blocked
-
-**Malicious L5X**:
-```xml
-<?xml version="1.0"?>
-<!DOCTYPE Controller [
-  <!ENTITY xxe SYSTEM "file:///etc/passwd">
-]>
-<Controller>
-  <Name>&xxe;</Name>
-</Controller>
-```
-
-**Expected Result**:
-- XML parsing throws exception
-- External entity NOT resolved
-- `/etc/passwd` NOT read
-- Response status: **400 Bad Request**
-
-**Automated Test**: `L5XParserTest.testXXEPrevention()`
-
-**Security Features Applied**:
-```java
-factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-factory.setXIncludeAware(false);
-factory.setExpandEntityReferences(false);
-```
-
-### Test Case 4: File Size DoS Prevention
-
-**Purpose**: Verify large file attacks are blocked
-
-> The real limit is 50MB — use a file over 50MB, not a 15MB file. Auth is a Gateway session
-> cookie (see [API_REFERENCE.md](API_REFERENCE.md#authentication)), not HTTP Basic.
-
-**Test**:
-```bash
-# Generate a 60MB file - over the real 50MB limit
-dd if=/dev/zero of=huge.L5K bs=1M count=60
-
-# Attempt upload (requires an authenticated session cookie, not Basic auth)
-curl -X POST "http://localhost:8088/data/logixemulator/upload?device=SomeDevice" \
-  -b cookies.txt \
-  -H "X-Requested-With: XMLHttpRequest" \
-  -H "X-Filename: huge.L5K" \
-  --data-binary @huge.L5K
-```
-
-**Expected Result**:
-- Response status: **413 Payload Too Large**
-- Upload rejected BEFORE reading content
-- Server memory not exhausted
-- Response time < 1 second
-
-**Automated Test**: `FileValidatorTest.testRejectOversizedFile()`
-
----
-
-## Gateway Config Integration Testing
-
-### ✓ Device Configuration Form
-
-1. Navigate to **Config → Devices → Create New Device**
-2. Select **"Logix PLC Emulator"**
-3. Verify form fields:
-   - **Device Name** (text input, required)
-   - **Parser Type** (dropdown: Rockwell L5K, JSON, CSV)
-   - **PLC File Content** (textarea, optional)
-   - **File Name** (text input, optional)
-   - **📁 Upload PLC File** button (if JavaScript loaded)
-4. Test form validation:
-   - Submit with empty device name → Error
-   - Submit with no parser type → Error
-   - Submit with device name only → Success (waiting state)
-
-### ✓ Device Status Display
-
-1. Create device without file
-2. Verify status: **"Ready - Waiting for file upload"**
-3. Upload file
-4. Verify status changes to: **"Running - X tags"**
-
-### ✓ OPC Browser Integration
-
-1. Open **Designer → Tools → OPC Browser**
-2. Navigate to **OPC-UA → Ignition OPC-UA Server**
-3. Find device in namespace
-4. Verify folder structure matches PLC file
-5. Subscribe to tag and verify value updates
-
----
-
-## Cross-Platform Testing
-
-### Windows Testing
-
-**Platform**: Windows Server 2019/2022
-
-**Steps**:
-1. Install Ignition Gateway 8.3.0+
-2. Install module
-3. Create device
-4. Upload L5K file via Edit Program page
-5. Verify tags created
-
-**Expected**: All features work identically to Linux
-
-### Linux Testing
-
-**Platform**: Ubuntu 22.04 LTS, CentOS 8
-
-**Steps**:
-1. Install Ignition Gateway
-2. Install module
-3. Create device
-4. Upload file
-5. Verify tags
-
-**Expected**: All features work identically
-
-### Docker Testing
-
-**Image**: `inductiveautomation/ignition:8.3.0`
-
-**Steps**:
-```bash
-# Start Ignition Gateway in Docker
-docker run -d -p 8088:8088 inductiveautomation/ignition:8.3.0
-
-# Copy module to container
-docker cp LogixPLCEmulator-{version}.modl <container>:/tmp/
-
-# Install via Gateway Config web UI
-# Test device creation and file upload
-```
-
-**Expected**: Full functionality in containerized environment
-
----
-
-## Performance Testing
-
-### Test Case 1: Large File Parsing
-
-**File**: L5K with 1,000 tags
-
-**Test**:
-1. Upload file via Edit Program page
-2. Measure time to completion
-3. Verify all tags created
-
-**Expected**:
-- Parse time: < 5 seconds
-- All 1,000 tags created
-- Gateway remains responsive
-- Memory usage < 100MB increase
-
-**Automated**:
-```bash
-time curl -X POST http://localhost:8088/data/logixemulator/upload \
-  -u admin:password \
-  -F "file=@large_1000_tags.L5K"
-```
-
-### Test Case 2: Multiple Devices
-
-**Test**:
-1. Create 10 devices
-2. Upload different files to each
-3. Verify all devices running
-
-**Expected**:
-- All 10 devices in "Running" status
-- No tag namespace collisions
-- Each device independent
-- Gateway CPU usage < 10%
-
-### Test Case 3: Hot Reload Performance (If Implemented)
-
-**Test**:
-1. Create device with file
-2. Modify file on disk
-3. Measure reload time
-
-**Expected**:
-- File change detected within 5 seconds
-- Tags updated within 2 seconds
-- No device downtime
-
----
-
-## Regression Testing Checklist
-
-Before each release, verify:
-
-### Core Functionality
-- [ ] Module builds without errors
-- [ ] Module installs successfully
-- [ ] Device appears in dropdown
-- [ ] Device can be created without file
-- [ ] File upload works (all 4 formats)
-- [ ] Tags created correctly
-- [ ] OPC-UA browsing works
-
-### Security
-- [ ] `./gradlew test` and `cd web-ui && npm test` pass
-- [ ] Authentication enforced
-- [ ] Path traversal blocked
-- [ ] XXE attacks blocked
-- [ ] File size limits enforced
-
-### File Formats
-- [ ] L5K parsing works
-- [ ] L5X upload is rejected with L5K guidance
-- [ ] JSON parsing works
-- [ ] CSV parsing works
-
-### Tag Types
-- [ ] Basic types (BOOL, DINT, REAL, STRING)
-- [ ] UDT expansion
-- [ ] Predefined types (TIMER, COUNTER, PID, PIDE, ALARM_ANALOG, AXIS_CIP_DRIVE)
-- [ ] Arrays
-
-### UI Integration
-- [ ] Edit Program page loads
-- [ ] Upload button appears (or copy/paste works)
-- [ ] Device config form works
-- [ ] Status displays correctly
-
-### Documentation
-- [ ] README.md accurate
-- [ ] QUICK_START.md accurate
-- [ ] CHANGELOG.md updated
-- [ ] Version numbers consistent
-
----
-
-## Test Data Files
-
-### Recommended Test Files
-
-**Location**: `gateway/src/test/resources/` (`test-files/`, `corpus/`)
-
-`test-files/` holds small L5K, JSON and L5X samples (the L5X ones only exercise the rejection and the
-unregistered `L5XParser`; `malicious-xxe.l5x` and `xxe-big.l5x` are the XXE payloads). `corpus/` holds
-larger real-export style L5K files. Generate a large L5K for performance checks as below.
-
-### Creating Test Files
-
-**Generate large L5K**:
-```python
-with open('large.L5K', 'w') as f:
-    f.write('CONTROLLER TestController\n')
-    for i in range(1000):
-        f.write(f'TAG Tag_{i} : DINT;\n')
-```
-
-**Sample JSON**:
-```json
-{
-  "controller": "TestController",
-  "tags": [
-    {"name": "Motor1_Speed", "type": "REAL", "scope": "Controller:Global"},
-    {"name": "Motor1_Running", "type": "BOOL", "scope": "Controller:Global"}
-  ]
-}
-```
-
----
-
-## Troubleshooting Test Failures
-
-### Module Installation Fails
-
-**Symptoms**: Error during installation, module status "Failed"
-
-**Check**:
-1. Ignition version (must be 8.3.0+)
-2. Java version (must be 17)
-3. Gateway logs for specific error
-4. Module signing (if using signed modules)
-
-**Solution**:
-- Verify dependencies in `build.gradle.kts`
-- Check for conflicting modules
-- Review `wrapper.log` for stack traces
-
-### Authentication Tests Failing
-
-**Symptoms**: `MutatingRoutesRoleTest` fails
-
-**Check**:
-1. `GatewayAuthHelper.requireAdminRole` still checks `hasRequiredRole` after `requireAuthentication`
-2. The role comes from `WebUiSession.find(ctx)`; a request with no Gateway web session has no roles and must get 403
-3. Logs show auth check executed
-
-**Solution**:
-```bash
-grep "Authentication" /usr/local/ignition/logs/wrapper.log
-```
-
-Look for "Authentication required" messages.
-
-### XXE Test Failing
-
-**Symptoms**: `L5XParserTest.testXXEPrevention()` doesn't throw exception (`L5XParser` is not registered with `ParserFactory`; this guards the class only)
-
-**Check**:
-1. XML security features enabled in `L5XParser.java:52-67`
-2. DTD processing disabled
-3. External entities disabled
-
-**Solution**:
-Verify all 6 security features are set to `true`/`false` correctly.
-
-### Tags Not Created
-
-**Symptoms**: File uploads successfully but no tags appear
-
-**Check**:
-1. Parser type matches file format
-2. File content valid
-3. Device status shows tag count
-4. Logs show parsing success
-
-**Solution**:
-```bash
-grep -A 10 "Parsing file" /usr/local/ignition/logs/wrapper.log
-```
-
-Look for parse errors or validation failures.
-
-### Performance Tests Slow
-
-**Symptoms**: Large file parsing takes > 5 seconds
-
-**Check**:
-1. Gateway CPU usage
-2. Memory available
-3. Disk I/O performance
-4. Number of concurrent devices
-
-**Solution**:
-- Increase Gateway heap size
-- Use SSD for Gateway data directory
-- Profile code for bottlenecks
-
----
-
-## CI/CD Integration
-
-### GitHub Actions
-
-**File**: `.github/workflows/test.yml`
-
-**Automated on every push**:
-1. Build module
-2. Run `./gradlew test` and the web-ui tests
-3. Generate test reports
-4. Check for test failures
-
-**View results**:
-```
-https://github.com/Gaskony-Ignition/module-plc-emulator/actions
-```
-
-### Local CI Testing
-
-```bash
-# Simulate CI environment
-./gradlew clean test --no-daemon --console=plain
-```
-
-**Expected**: All tests pass, no warnings.
-
----
-
-## Version Information
-
-**Module Version**: 11.1.9
-**Ignition Compatibility**: 8.3.0+
-**Java Version**: 17
-**Test Framework**: JUnit Jupiter 5.10.1
-**Mocking**: Mockito 5.7.0
-**Assertions**: AssertJ 3.24.2
-
----
-
-## Additional Resources
-
-- **QUICK_START.md** - User installation and usage guide
-- **ARCHITECTURE.md** - Technical architecture deep dive
-- **SECURITY.md** - Security best practices and credential management
-- **TAG_CREATION_FLOW.md** - Detailed tag creation flow diagrams
-- **CHANGELOG.md** - Complete version history
-- **BUILD.md** - Building and packaging instructions
+Reports: `gateway/build/reports/tests/test/index.html`; JaCoCo in `gateway/build/reports/jacoco/`.
+`gateway/src/test/resources/corpus` holds the exports the fidelity tests use (see its `ATTRIBUTION.md`);
+`gateway/src/test/.../parser/L5XParser.java` reads the L5X ones and exists only for these tests.

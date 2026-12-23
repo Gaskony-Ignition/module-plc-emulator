@@ -265,8 +265,10 @@ public class OpcUaSimulationEngine {
             return tagPatterns.containsKey(tagKey)
                 ? calculateBooleanValue(elapsedSeconds, pattern)
                 : staggeredBooleanValue(tagKey, elapsedSeconds);
+        } else if (currentValue instanceof Byte) {
+            return (byte) calculateNumericValue(elapsedSeconds, Byte.MIN_VALUE, Byte.MAX_VALUE, pattern);
         } else if (currentValue instanceof Short) {
-            return (short) calculateNumericValue(elapsedSeconds, -128, 127, pattern);
+            return (short) calculateNumericValue(elapsedSeconds, Short.MIN_VALUE, Short.MAX_VALUE, pattern);
         } else if (currentValue instanceof Integer) {
             return calculateIntegerValue(elapsedSeconds, pattern);
         } else if (currentValue instanceof Long) {
@@ -656,6 +658,8 @@ public class OpcUaSimulationEngine {
         Object reference = currentValue != null ? currentValue : baselineValue;
         if (reference instanceof Boolean) {
             return value > 0.5;
+        } else if (reference instanceof Byte) {
+            return (byte) Math.max(Byte.MIN_VALUE, Math.min(Byte.MAX_VALUE, value));
         } else if (reference instanceof Short) {
             return (short) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, value));
         } else if (reference instanceof Integer) {

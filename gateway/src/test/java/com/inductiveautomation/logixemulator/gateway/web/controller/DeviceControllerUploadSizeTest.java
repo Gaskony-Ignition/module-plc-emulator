@@ -120,7 +120,7 @@ class DeviceControllerUploadSizeTest {
         JSONObject result = controller.handleFileUpload(ctx, resp);
 
         verify(resp).setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
-        assertThat(result.getString("error")).contains("exceeds max 1 MB");
+        assertThat(result.getString("error")).contains("limit of 1 MB");
     }
 
     @Test
@@ -135,7 +135,7 @@ class DeviceControllerUploadSizeTest {
         verify(resp, never()).setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
         // Past the size gate the empty body is what stops it.
         verify(resp).setStatus(HttpServletResponse.SC_BAD_REQUEST);
-        assertThat(result.getString("error")).isEqualTo("No file content provided");
+        assertThat(result.getString("error")).startsWith("The upload was empty.");
     }
 
     @Test
@@ -164,8 +164,8 @@ class DeviceControllerUploadSizeTest {
 
         controller.handleFileUpload(ctx, resp);
 
-        // readRequestContent throws once the 1 MB cap is passed; the handler reports it as a 500.
-        verify(resp).setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        // readRequestContent throws once the 1 MB cap is passed; the handler reports it as a 413.
+        verify(resp).setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
         verify(deviceManager, never()).saveFileToDevice(any(), any(), any());
     }
 
@@ -178,7 +178,7 @@ class DeviceControllerUploadSizeTest {
         JSONObject result = controller.handleFileUpload(ctx, resp);
 
         verify(resp).setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
-        assertThat(result.getString("error")).contains("exceeds max 50 MB");
+        assertThat(result.getString("error")).contains("limit of 50 MB");
     }
 
     @Test
@@ -190,6 +190,6 @@ class DeviceControllerUploadSizeTest {
         JSONObject result = controller.handleFileUpload(ctx, resp);
 
         verify(resp).setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
-        assertThat(result.getString("error")).contains("exceeds max 500 MB");
+        assertThat(result.getString("error")).contains("limit of 500 MB");
     }
 }

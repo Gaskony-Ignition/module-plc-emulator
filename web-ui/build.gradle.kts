@@ -83,27 +83,33 @@ val webpack = tasks.register<Exec>("webpack") {
 }
 
 /**
- * Task: Copy standalone page and React UMD libs into mounted resources.
+ * Task: run the web UI's Vitest suite as part of `check`, so `./gradlew build` covers it.
  */
-val copyStandaloneResources = tasks.register<Copy>("copyStandaloneResources") {
-    group = "Ignition Module"
-    description = "Copy standalone.html and React UMD libraries for dedicated page popout"
+val vitest = tasks.register<Exec>("vitest") {
+    group = "verification"
+    description = "Run the web UI unit tests (npm test)"
+    workingDir = project.projectDir
+    commandLine = if (System.getProperty("os.name").lowercase().contains("windows")) {
+        listOf("cmd", "/c", "npm", "test")
+    } else {
+        listOf("npm", "test")
+    }
+    dependsOn(npmInstall)
+    // never skipped quietly: a build without npm would otherwise report success without having run the UI tests
+    doFirst {
+        if (!isNpmAvailable()) {
+            throw GradleException("npm is not available, so the web UI tests (Vitest) cannot run. Install Node.js and npm.")
+        }
+    }
+}
 
-    dependsOn(webpack)
-
-    // standalone.html from gateway static resources
-    from(project(":gateway").file("src/main/resources/static/standalone.html"))
-
-    // React UMD production builds from node_modules
-    from(file("node_modules/react/umd/react.production.min.js"))
-    from(file("node_modules/react-dom/umd/react-dom.production.min.js"))
-
-    into("${projectOutput}mounted/")
+tasks.named("check") {
+    dependsOn(vitest)
 }
 
 tasks {
     processResources {
-        dependsOn(webpack, npmInstall, copyStandaloneResources)
+        dependsOn(webpack, npmInstall)
     }
 
     clean {
@@ -120,13 +126,13 @@ val deepClean = tasks.register("deepClean") {
     dependsOn(project.tasks.named("clean"))
 }
 
-// Make gateway processResources wait for webpack + standalone resources
+// Make gateway processResources wait for webpack
 project(":gateway")?.tasks?.named("processResources")?.configure {
-    dependsOn(webpack, copyStandaloneResources)
+    dependsOn(webpack)
 }
 
 sourceSets {
     main {
-        output.dir(projectOutput, "builtBy" to listOf(webpack, copyStandaloneResources))
+        output.dir(projectOutput, "builtBy" to listOf(webpack))
     }
 }

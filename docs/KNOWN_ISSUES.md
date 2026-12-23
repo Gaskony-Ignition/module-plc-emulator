@@ -1,331 +1,82 @@
-# Known Issues and Limitations
-
-## Current Version: v11.1.9
-
-### Known Limitations
-
-#### 1. Parser Support - Rockwell Logix Focus
-
-**Status**: By Design (v8.0.0+)
-**Severity**: N/A
-
-**Supported PLC File Parsers:**
-- **Rockwell Automation** - L5K (Allen-Bradley Studio 5000). L5X was withdrawn in 11.0.0; a `.l5x` upload is rejected with guidance to re-export as L5K
-- **JSON Format** - Generic JSON tag definitions
-- **CSV Format** - Generic CSV variable lists
-
-**Note:** Multi-vendor parsers (Siemens, Schneider, Beckhoff, ABB, Mitsubishi, Omron) were removed in v8.0.0 to focus the module on Rockwell Logix emulation. The module is now named "Logix PLC Emulator" to reflect this scope.
-
-**File Format Examples:**
-- Rockwell: `.l5k`
-- JSON: `.json`
-- CSV: `.csv`
-
-**Parser auto-detection** is based on file extension and content analysis.
-
----
-
-#### 2. Hot Reload Performance
-**Status**: Known Behavior
-**Severity**: Low
-
-Hot reload performs full address space rebuild when PLC file changes. For very large files (1000+ tags), this may cause brief OPC-UA disconnection (typically <2 seconds).
-
-**Impact**: Active subscriptions may experience brief data gap during reload.
-
-**Workaround**: For production systems, pause critical operations during file updates or disable hot reload.
-
----
-
-#### 3. Simulation Engine - Fully Implemented in v5.5.0
-**Status**: **FULLY IMPLEMENTED**
-**Severity**: N/A
-
-**Current State:**
-- Simulation engine fully functional
-- All 5 patterns working: STATIC, RAMP, SINE, RANDOM, TOGGLE
-- Tag values update according to configured pattern
-- Configurable update interval (default 1000ms, minimum 100ms)
-
-**Usage**: Enable simulation in device configuration and select desired pattern. Tag values will automatically update at the configured interval.
-
-**Note**: Simulation applies to all numeric and boolean tags. String tags remain static.
-
----
-
-#### 4. Predefined Motion/Coordinate Structured Types Are Incomplete Member Sets
-
-**Status**: Known Limitation (v10.0.0, ADDRESSING.md §3.11.1 policy)
-**Severity**: Low (affects motion/coordinate tags only)
-
-`AXIS_CIP_DRIVE`, `AXIS_VIRTUAL`, `AXIS_SERVO_DRIVE`, `MOTION_GROUP` and `COORDINATE_SYSTEM`
-are real Rockwell predefined types with hundreds of members each (approximate DOC-CONFIRMED
-counts: AXIS_CIP_DRIVE ~468, AXIS_SERVO_DRIVE ~200-260, AXIS_VIRTUAL ~110-150,
-COORDINATE_SYSTEM ~80-120, MOTION_GROUP ~12). No public Studio 5000 export containing these
-types has been found, so full fidelity cannot be corpus-tested in v10.
-
-**Current behaviour**: `RockwellBuiltInTypes` emits only the ~10-15 most-referenced members for
-the AXIS_* family (INFERRED: ActualPosition, CommandPosition, ActualVelocity, CommandVelocity,
-ActualAcceleration, CommandAcceleration, PositionError, AverageVelocity, MasterOffset, AxisFault,
-AxisState, MotionStatus, ServoActionStatus, DriveEnableStatus, plus ActualTorque and
-MotorVelocityFeedback for AXIS_CIP_DRIVE), so common motion faceplate bindings line up. Both
-MOTION_GROUP and COORDINATE_SYSTEM retain their pre-v10 placeholder member sets unchanged —
-these are best-effort and not verified against a real export.
-
-**Impact**: A tag/binding referencing a AXIS_*/MOTION_GROUP/COORDINATE_SYSTEM member outside the
-minimum set above will not resolve on the emulator even though it would on a real controller.
-
-**Workaround**: None currently. The full member lists are documented in Rockwell's MOTION-RM003
-(CIP drives) / 1756-RM007 (servo) manuals and are best captured from a live-controller pycomm3
-template read or an IA bench export — deliberately not hand-authored from memory here, per
-policy (see `docs/ADDRESSING.md` §3.11.1).
-
----
-
-#### 5. Bit-of-Integer Addressing (`Tag.b`) Not Implemented
-
-**Status**: Not Implemented (post-v10, ADDRESSING.md §3.9)
-**Severity**: Low-Medium (only affects bindings that address a single bit of an
-atomic integer directly, e.g. `Status.5` on a DINT)
-
-Real Logix tags support addressing a single bit of an atomic integer by appending a
-decimal bit number (`Tag.b`), e.g. `Status.5` (SINT: bits 0-7, INT: 0-15, DINT: 0-31,
-LINT: 0-63). The emulator has **no support for this at all** in v10 — neither
-pre-creating the bit nodes nor resolving them on demand.
-
-**Why deferred:** this is a deliberate maintainer decision, not an oversight, blocked
-on two open questions:
-
-1. The bit-width bounds above are INFERRED (they follow logically from the integer
-   width) rather than confirmed against a real driver browse.
-2. Whether bit nodes should be pre-created at address-space build time or resolved
-   on demand is unresolved. Pre-creating all bits for every atomic integer risks a
-   node-count explosion on large controller exports (a single DINT array of 1000
-   elements would add up to 32,000 extra nodes); resolving on demand is cheaper but
-   changes the address-space's node-count-at-build-time invariant the rest of the
-   emulator currently assumes.
-
-**Impact**: a binding that addresses `Tag.b` directly on a plain atomic integer
-(rather than a named bit member of a predefined type, which IS supported — see
-§3.11) will not resolve on the emulator even though it would on a real controller.
-
-**Workaround**: None currently. Confirming this against a real driver bench test
-(or a `pycomm3` live browse) is the prerequisite for scoping the fix; see
-`docs/ADDRESSING.md` §3.9.
-
----
-
-#### 6. Structure-Member Initial Values Not Read From Export (Array Element Values Now Supported)
-
-**Status**: Partially resolved (v10.0.0, FIX-15) — structure-member values remain
-deferred (ADDRESSING.md §3.10a — C8 scope decision, narrowed by FIX-15)
-**Severity**: Low (affects only the STARTING value of structure members; the tag
-still exists, is browsable, and is writable as normal)
-
-C8 (v10.0.0) added reading of a scalar atomic tag's initial value from its L5X
-`<DataValue Value="...">` element, but at first deliberately did not read initial
-values nested inside a structure or a top-level array. **FIX-15 closes the
-array-element half of that gap**: a top-level array tag's decorated
-`<Array><Element Index="..." Value="..."/></Array>` block is now parsed (including
-multi-dimensional indices and DWORD-packed BOOL arrays), so e.g. an exported
-`RealArray[2]=42.5` now appears on the emulator's `RealArray[2]` node instead of the
-REAL type default, and a value-only change to a single array element is now detected
-and applied on hot-reload.
-
-**Still deferred**: a UDT/AOI/predefined instance's `<DataValueMember>` elements
-(e.g. a `TIMER` instance's `.PRE`) and any array *nested inside* a UDT/AOI instance
-(a member array's per-element `<Element>`/`<ArrayMember>` values, or an array-of-UDT
-element's `<Structure Index="...">` member values) are still NOT read — every such
-structure member starts at its type-appropriate default (`0`, `false`, `""`, etc.)
-regardless of what the export actually specifies. A real export with
-`TIMER.PRE=5000` still starts the emulator's copy at `PRE=0`.
-
-**Impact**: any binding or test that depends on a *structure member's* initial value
-matching the export (rather than being written afresh at runtime) will see the type
-default instead. Top-level array elements are no longer affected.
-
-**Workaround**: write the expected initial value via REST/OPC-UA immediately after
-the device comes up, or treat the export's per-structure-member initial values as
-non-authoritative for the emulator. See `docs/ADDRESSING.md` §3.10a for the
-scope decision and `L5XParser.extractValue()`/`extractArrayElementValues()`'s
-Javadoc for the code-level detail.
-
----
-
-#### 7. File Version Snapshots Use Second-Granularity Timestamps
-
-**Status**: Known Limitation (post-v10, identified during the v10.0.0 docs/release pass)
-**Severity**: Low (only matters for uploads separated by less than one second)
-
-`FileVersionManager.saveVersion()` names each retained version file with a
-`yyyyMMdd_HHmmss` timestamp (second precision). Two uploads for the same device
-landing within the same second produce an identical version filename, and the
-second `Files.copy(..., REPLACE_EXISTING)` silently overwrites the first —
-one of the two versions is lost rather than both being retained.
-
-**Impact**: extremely rapid successive uploads (scripted/automated re-upload, or
-two operators uploading near-simultaneously) can silently drop a version from
-the retained-5 history instead of pushing out the oldest one.
-
-**Workaround**: none currently; space uploads by at least one second if
-retaining every intermediate version matters. Accepted as a deferred,
-non-blocking follow-up rather than part of v10.0.0 — fixing it means moving to
-a sub-second or monotonic version discriminator (e.g. an appended counter) in
-`FileVersionManager`.
-
----
-
-#### 8. No Locking Between Concurrent Upload/Revert Operations
-
-**Status**: Known Limitation (post-v10, identified during the v10.0.0 docs/release pass)
-**Severity**: Low-Medium (only affects overlapping REST calls against the same device)
-
-`DeviceFileManager`'s upload path and `FileVersionManager`'s `saveVersion()` /
-`restoreVersion()` perform their file-copy and directory-listing operations
-without any per-device lock. An upload and a version revert (or two uploads)
-issued for the same device at effectively the same time can interleave: a
-revert can restore a version concurrently with an in-flight upload writing the
-same target file, or two uploads can both read the pre-upload file for
-versioning before either has written its replacement.
-
-**Impact**: under concurrent REST calls against one device, a revert or upload
-can race and leave the on-disk file (or the retained-version set) in a
-state that does not cleanly correspond to either individual request. Normal
-single-operator usage is not affected.
-
-**Workaround**: none currently; avoid issuing overlapping upload/revert
-requests for the same device. Accepted as a deferred, non-blocking follow-up —
-fixing it requires a per-device lock (or serialising) around the
-prepare/save/revert file operations in `FilePreparation`/`FileVersionManager`.
-
----
-
-#### 9. L5K Alias Tag Type/Read-Only Resolution Is a Minimum-Viable Heuristic
-
-**Status**: By Design (v10.1.0, L5K-GRAMMAR.md §2.2 scope decision - deliberately deferred, not
-implemented, from the v10.1 L5K parser review)
-**Severity**: Low (affects only the reported `data_type`/read-only flag of `OF`-alias tags; the
-alias tag itself is still emitted and browsable)
-
-An L5K alias tag declaration (`<name> OF <target> [(attrs)];`, L5K-GRAMMAR.md §2.2) is a reference
-to a base tag, bit, or module I/O channel - its real data type and access are strictly the
-resolved target's, which a full implementation would look up. `L5KParser.TagStatementBuilder`
-instead uses a **minimum-viable heuristic** (`resolveAliasType`): a `.bit`-suffixed target always
-resolves to `BOOL`; otherwise the alias's own `RADIX` attribute (when present) picks `REAL`
-(`Float`/`Exponential`) or `SINT` (`ASCII`); failing both, an opaque `DINT` leaf is assumed.
-
-**Why deferred:** L5K-GRAMMAR.md §2.2 explicitly scopes full alias-to-target type/value resolution
-to a **future Phase-2 enhancement**, not v10.1 - the grammar only requires the parser to emit the
-alias as a leaf node with an `alias_for` target string, not to walk the target chain and mirror its
-actual type/access. This was re-confirmed during the independent v10.1 parser review (review
-finding #5): the heuristic is correct behaviour *for this phase*, not an oversight.
-
-**Impact**: an alias whose target is neither a `.bit` reference nor RADIX-tagged Float/ASCII will
-be reported as `DINT` even if the real target is, say, a `REAL` or a UDT member of another type; a
-read-only target's alias may not correctly inherit read-only status unless the alias's own
-attributes independently indicate it. File A's 572 alias tags (L5K-GRAMMAR.md §3.8) are affected
-by this heuristic to varying degrees depending on their targets.
-
-**Workaround**: none currently; treat an alias tag's `data_type`/read-only flag as best-effort
-until full target-chain resolution is implemented. See `docs/L5K-GRAMMAR.md` §2.2 for the
-grammar-level scope decision and `L5KParser.TagStatementBuilder.resolveAliasType()`'s Javadoc for
-the code-level detail.
-
----
-
-#### 10. REST Tag-Browse Endpoint Shows Arrays as a Single Leaf (OPC-UA Expansion Is Correct)
-
-**Status**: Known display quirk (found during v10.1.0 live verification, 13/07/2026)
-**Severity**: Low (cosmetic; the binding surface is correct)
-
-The module's REST browse endpoint `GET /data/logixemulator/device/:name/tags` (which the web-UI
-tag tree renders) reports an array tag as a single base leaf rather than expanding it into
-`[i]`-suffixed child elements. The **actual OPC-UA address space is correct** — the same array
-expands into indexed element nodes when browsed through the gateway's OPC-UA server
-(`system.opc.browseServer`), which is the surface a real Ignition tag binding uses. Verified live
-against both real site exports: the OPC-UA tree showed `ALARMS[0]`, `FM101_PDIAG[0].LEN`, etc.,
-while the REST dump showed only the base declarations.
-
-**Impact**: the Connection Browser's tag list under-represents array contents; any actual binding,
-read, write, or subscription against an array element works correctly. No fidelity or
-swap-compatibility consequence.
-
-**Workaround**: browse arrays through the OPC-UA server (e.g. Ignition's OPC Quick Client or a tag
-binding) rather than the module web UI. A follow-up patch will align the REST browse endpoint's
-array rendering with the OPC-UA address space.
-
----
-
-## Reporting New Issues
-
-If you encounter issues not listed here:
-
-1. **Check Gateway Logs**: `Status > Logs > Gateway` (filter for "logixemulator")
-2. **Verify Module Version**: Config > Modules (should show v11.1.9)
-3. **Check Device Status**: Config > Devices > Edit device (status field shows current state)
-
-**Report Issues With:**
-- Ignition version (e.g., 8.3.2)
-- Module version (e.g., v11.1.9)
-- Parser type being used
-- Steps to reproduce
-- Relevant log excerpts
-
-**GitHub Issues**: https://github.com/Gaskony-Ignition/ignition-module-plc-emulator/issues
-
----
-
-## Resolved Issues
-
-The following issues have been **completely resolved**:
-
-### v11.1.9 Fixes:
-- #11 "Max File Size (MB)" device setting was shown but ignored (uploads fixed at 50 MB) -> **FIXED in v11.1.9** (the upload reads the target device from the query string before the body, so the setting, clamped to 1-500 MB, caps the Content-Length check, the streamed read and content validation; with no device named the default is still 50 MB)
-
-### v11.1.8 Fixes:
-- #12 A device whose program file failed to parse still counted as simulating on the Dashboard and Simulation views -> **FIXED in v11.1.8** (the device list and status now report `simulating`, true only when simulation is on and a file loaded; the counts use it)
-- #13 Uploading `Packaging_PLC.L5K` to device `Packaging_PLC` was stored as `Packaging_PLC.Packaging_PLC.L5K` -> **FIXED in v11.1.8** (the device prefix is not added twice; files already stored under the doubled name still load)
-- #14 Simulate-all drove every BOOL in a UDT together and ramped `.PRE` presets -> **FIXED in v11.1.8** (BOOLs on the default pattern get their own period and phase from the tag path; `.PRE` and `.LEN` are left out of simulate-all and scope simulation)
-
-### v8.0.0 Fixes (MAJOR RENAME & REFOCUS):
-- Renamed module from "Enhanced PLC Simulator" to "Logix PLC Emulator"
-- Removed unused multi-vendor parsers to reduce complexity
-- Added SINT simulation support
-
-### v5.5.0 Fixes:
-- Simulation engine non-functional -> **FIXED in v5.5.0** (all 5 patterns now working)
-- No rate limiting protection -> **FIXED in v5.5.0** (dual user+IP rate limits)
-
-### v2.0.0 Fixes:
-- File upload not working -> **FIXED in v2.0.0** (automatic device update)
-- Manual copy/paste required -> **FIXED in v2.0.0** (drag-and-drop upload)
-- Python parser dependency -> **FIXED in v2.0.0** (pure Java parsers)
-- No simulation support -> **FIXED in v2.0.0** (engine infrastructure added)
-- No hot reload -> **FIXED in v2.0.0** (file watcher implemented)
-- No version history -> **FIXED in v2.0.0** (5 versions kept)
-
-For historical v1.x issues, see `docs/archive/KNOWN_ISSUES_v1.x.md`.
-
-## Log endpoint no longer serves the whole Gateway's logs (10/08/2026)
-
-`GET /data/logixemulator/system/logs` accepted `moduleOnly=false`, which
-widened the query from this module's loggers to **every logger on the
-Gateway** — other modules' messages, connection failures carrying usernames and
-hostnames, and anything else the platform logs. The only gate was
-`GatewayAuthHelper.requireAuthentication()`, i.e. any authenticated Ignition
-user.
-
-The parameter is now accepted and ignored; results are always scoped to this
-module's own loggers. Reading the whole Gateway log is what Ignition's own
-**Status > Logs** page is for, behind the platform's own permissions.
-
-### Administrator role on every mutating route (v11.1.9, owner decision 11/12/2026)
-
-This reverses the 10/08/2026 decision that any signed-in user may change state. Upload, delete,
-revert, tag write, per-tag simulation and both bulk simulation routes now require the
-`Administrator` role on the Gateway web session (`GatewayAuthHelper.requireAdminRole`, case-insensitive,
-a constant, not a setting); a signed-in user without it gets 403. Read-only routes still need only a
-signed-in user. `/health`, `/auth/status` and `/auth/check` stay public.
-
-The log-scoping change above stands: reading every other module's log output was never part of this
-module's job.
+# Known issues and limits
+
+The module is frozen (see [PROJECT_CHARTER.md](PROJECT_CHARTER.md)), so these will not be
+fixed unless they break a workflow in the charter's definition of done. Items marked
+*checked* were reproduced on an 8.3.10 gateway by the suite in `test/real` or by hand while
+writing 11.2.0; the rest are design records carried over from earlier versions.
+
+## What the emulator does not do
+
+- **No PLC logic runs.** Tags change only when someone writes them or the simulation
+  engine changes them. (*By design.*)
+- **Initial values are read for single tags only.** A single (non-array, non-structure)
+  tag takes its `:=` value from the L5K. Array elements and the members of structures (UDT,
+  AOI, TIMER, COUNTER and so on) start at 0, false or empty, whatever the export holds.
+  Tags can still be written. (*Checked.* See `ADDRESSING.md` §3.10a.)
+- **Motion and coordinate types are incomplete.** `AXIS_CIP_DRIVE`, `AXIS_VIRTUAL`,
+  `AXIS_SERVO_DRIVE`, `MOTION_GROUP` and `COORDINATE_SYSTEM` carry only the most commonly
+  bound members, not the hundreds a real controller has. A binding to any other member does
+  not resolve on the emulator. No public export containing these types was available to
+  build a full member list from.
+- **`Tag.b` (a single bit of an integer, for example `Status.5`) is not served.** Named bit
+  members of predefined types are.
+- **L5K alias tags** (`name OF target`) get a best-guess type: BOOL for a `.bit` target,
+  otherwise REAL or SINT from the tag's `RADIX`, otherwise DINT.
+
+## Behaviour to know about
+
+- **STRING tags:** the initial text in the export is not served (a STRING starts empty with `.LEN` 0). A STRING is one row in the Tag Browser. A write through the module
+  (the Tag Browser or REST) updates the String value, `.LEN` and `.DATA[]`, and refuses text longer than the STRING's `.DATA`
+  array (82 characters for a plain STRING) or containing a character above U+00FF. A write from an OPC UA client to the String node changes only that node; write
+  `.LEN` and `.DATA[n]` too if a binding reads them. (*Checked.*)
+- **Arrays of structures and of STRINGs** (`Pump : PumpType[10]`, `Msgs : STRING[2]`) list as a folder typed `PumpType[10]` that
+  expands to its elements (`Pump[0]`, `Pump[1]`, ...), each showing its real members; a STRING element is one STRING row. Every
+  Write button is on a real node. (*Checked.*)
+- **Arrays of single values** (`DINT[4]`, `BOOL[32]`, `DINT[2,3]`) show as one row typed `TYPE[n]` (or `TYPE[r,c]`); the Tag Browser
+  has no row for an element. Write an element from the gateway's Quick Client (Connections → OPC → Quick Client) or by POSTing its
+  path to the REST write route: `Tag[2]`, `Tag[1,2]`, and for a BOOL array `Tag[0].3` (word 0, bit 3). `Tag[3]` (the Logix address of
+  bit 3) is also accepted by the REST route only; an OPC UA client sees the bit as `Tag[0].3`. Writing the row, or an element past
+  the end or with the wrong number of indices, is refused and says what is valid. (*Checked.*)
+- **Writing `.LEN` or `.DATA[n]` of a STRING changes only that node;** the String value is not rebuilt from them. Write the
+  String (through the module) and the other two follow. (*Checked.*)
+- **An OPC UA client's refused write relies on Milo's behaviour:** the module throws the `UaException` that makes the answer
+  `Bad_TypeMismatch` from inside a lambda that cannot declare it, and Milo's write path catches it by type. The real-gateway
+  check "An OPC UA client write of the wrong type..." fails if a Milo upgrade changes that. (*Checked.*)
+- **NaN and infinity are refused on writes to REAL and LREAL tags,** over REST and from an OPC UA client. That is a choice made for
+  the emulator, not a claim about a real controller. (*Checked.*)
+- **A write from an OPC UA client to a simulated tag is overwritten at the next simulation
+  tick.** A write made through the module (the Tag Browser's *Write*, or the REST route)
+  becomes the new starting point for the pattern instead. Stop simulating a tag before
+  writing to it from a client. (*Checked.*)
+- **Upload history is per file name.** Uploading `a.l5k` and later `b.l5k` to one device
+  starts a new history for `b.l5k`; the page lists only the versions of the current file name.
+  The last five uploads of that name are kept. (*Checked.*)
+- **Deleting a device's file removes the file and the tags, not its history on disk.** The
+  File Versions list is empty afterwards, and the old copies stay in
+  `data/logix-emulator/versions/<device>/` until someone deletes them. (*Checked.*)
+- **A hot reload updates only what changed when it can,** and rebuilds the whole tag tree when the structure changed (a tag added or removed), so a client subscribed to the device can see a short gap in updates then.
+- **A disabled device is not loaded at all.** Its tags leave the OPC UA server and it does not
+  appear on the module's pages until it is enabled again. (*Checked.*)
+- **Version snapshots are named to the second,** so two uploads within one second keep only
+  one of them.
+- **Overlapping uploads or reverts to one device are not serialised,** so do not issue them
+  at the same time.
+
+- **The page layout depends on the gateway's shell.** `App.scss` sizes the `div` the gateway puts around the module page
+  (`div:has(> .app-wrapper)`) so the page takes exactly the content area. That is correct for the 8.3.10 shell, where that `div`
+  sits in a flex column. A gateway version that lays the shell out differently could make the gateway's own content area
+  scroll again, taking the page heading with it. Only 8.3.10 has been checked.
+
+## Limits of the test suite
+
+The suite in `test/real` was run on Ignition 8.3.10 with headless Chromium only. Not covered:
+signed-module installation, other gateway versions, other browsers, and the Designer.
+[TESTING.md](TESTING.md) lists every action and what covers it.
+
+## If something goes wrong
+
+1. Look at the device's **Status** on the module's Devices page: *Running*, *Ready - Waiting
+   for file upload*, *Reloading* or *Error: ...*.
+2. Look at **Diagnostics → Logs** on the gateway and filter for `logixemulator`.
+3. An upload that fails says why in the page. An `.l5k` that is not a Studio 5000 export, a
+   `.l5x`, and a file over the device's *Max File Size (MB)* are refused before anything changes.

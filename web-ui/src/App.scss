@@ -113,13 +113,26 @@
   --modal-backdrop: rgba(0, 0, 0, 0.6);
 
   width: 100%;
-  height: 100%;
+  /* A percentage height cannot resolve here: the gateway's content wrapper has no fixed height, so 100% meant "as tall as
+     the content" and the gateway's own scroll area scrolled the heading away. flex fills the space the wrapper is given. */
+  flex: 1 1 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   background: var(--bg-primary);
   font-family: var(--font-sans);
   color: var(--text-primary);
+}
+
+/* The gateway's wrapper around the module page is a content-sized flex column; let it take the height of the gateway's content
+   area (and no more) so .app-wrapper is bounded and each view scrolls inside its own panel.
+   This reaches outside the module's own markup: it relies on the 8.3.10 gateway shell putting the page in a flex column
+   (main > div > .app-wrapper). On a shell laid out differently the rule does nothing and the gateway's own content area
+   scrolls again (see docs/KNOWN_ISSUES.md); test/real checks the ancestors of .app-wrapper so a new gateway version shows up. */
+div:has(> .app-wrapper) {
+  flex: 1 1 0;
+  min-height: 0;
 }
 
 /* App container - full layout wrapper */
@@ -129,28 +142,6 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
-}
-
-/* Dedicated page header - module identity bar */
-.app-wrapper .dedicated-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  min-height: 32px;
-  padding: 6px 14px;
-  background: var(--bg-secondary);
-  border-bottom: 1px solid var(--border-default);
-  color: var(--text-secondary);
-  font-size: 13px;
-  font-weight: 500;
-  flex-shrink: 0;
-  user-select: none;
-}
-
-.app-wrapper .dedicated-header svg {
-  color: var(--accent-primary);
-  flex-shrink: 0;
 }
 
 /* Outer layout - sidebar + content */

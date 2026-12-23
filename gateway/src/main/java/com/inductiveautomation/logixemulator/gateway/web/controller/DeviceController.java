@@ -41,9 +41,16 @@ public class DeviceController {
     private final DeviceRegistry registry;
     private final RateLimiter rateLimiter;
     private final RateLimiter writeRateLimiter;
+    private final RateLimiter readRateLimiter;
 
     public DeviceController(DeviceFileManager deviceManager, DeviceRegistry registry,
                             RateLimiter rateLimiter, RateLimiter writeRateLimiter) {
+        this(deviceManager, registry, rateLimiter, writeRateLimiter, new RateLimiter(Integer.MAX_VALUE, Integer.MAX_VALUE, java.util.concurrent.TimeUnit.HOURS.toMillis(1)));
+    }
+
+    public DeviceController(DeviceFileManager deviceManager, DeviceRegistry registry,
+                            RateLimiter rateLimiter, RateLimiter writeRateLimiter, RateLimiter readRateLimiter) {
+        this.readRateLimiter = readRateLimiter;
         this.deviceManager = deviceManager;
         this.registry = registry;
         this.rateLimiter = rateLimiter;
@@ -105,22 +112,40 @@ public class DeviceController {
         if (contentLength > maxSize) {
             resp.setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
             return result.put("success", false)
-                .put("error", String.format("File too large: %d MB exceeds max %d MB",
+                .put("error", String.format("File too large: %d MB is over this device's limit of %d MB. Upload a smaller file, or raise Max File Size (MB) in the device settings.",
                     contentLength / (1024 * 1024), maxMB));
         }
 
+        String fileContent;
         try {
-            String fileContent = GatewayAuthHelper.readRequestContent(ctx, maxSize);
-            if (fileContent.isEmpty()) {
-                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                return result.put("success", false).put("error", "No file content provided");
-            }
+            fileContent = GatewayAuthHelper.readRequestContent(ctx, maxSize);
+        } catch (IllegalStateException e) {
+            resp.setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+            return result.put("success", false).put("error", "File too large: it is over this device's Max File Size (MB) limit. "
+                + "Upload a smaller file, or raise the limit in the device settings.");
+        } catch (Exception e) {
+            logger.error("Could not read the upload", e);
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return result.put("success", false).put("error", "The upload could not be read. Try again.");
+        }
+        if (fileContent.isEmpty()) {
+            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return result.put("success", false).put("error", "The upload was empty. Choose a non-empty L5K, JSON or CSV file.");
+        }
 
-            String filename = Optional.ofNullable(ctx.getRequest().getHeader("X-Filename"))
+        String filename;
+        try {
+            filename = Optional.ofNullable(ctx.getRequest().getHeader("X-Filename"))
                 .filter(s -> !s.isEmpty())
                 .map(PathSecurity::sanitizeFileName)
                 .orElse("uploaded_file.txt");
+        } catch (SecurityException | IllegalArgumentException e) {
+            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return result.put("success", false).put("error", "Invalid file name: it must not be empty, contain '..', '/', '\\' "
+                + "or a null character, or be longer than 255 characters. Rename the file and upload it again.");
+        }
 
+        try {
             FileValidator.ValidationResult validation = FileValidator.validateContent(fileContent, filename, maxMB);
             if (!validation.isValid()) {
                 resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -178,13 +203,13 @@ public class DeviceController {
         if (deviceOpt.isEmpty()) {
             resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
             return result.put("success", false).put("error", "Device not found: " + deviceName)
-                .put("hint", "Create the device in Config → OPC UA → Device Connections first");
+                .put("hint", "Create the device first: Connections → Devices → Connections → Create Device Connection → Logix PLC Emulator");
         }
 
         LogixEmulatorDevice device = deviceOpt.get();
         if (!deviceManager.saveFileToDevice(device, fileContent, filename)) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            return result.put("success", false).put("error", "Failed to update device configuration");
+            return result.put("success", false).put("error", "The file could not be saved to the device settings. Look for Logix PLC Emulator errors under Diagnostics > Logs on the gateway, then try again.");
         }
 
         // File is saved; now attempt to apply it (parse + address-space build). This can fail
@@ -288,6 +313,11 @@ public class DeviceController {
             return null;
         }
 
+        JSONObject limited = GatewayAuthHelper.rateLimited(readRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
+        }
+
         JSONObject result = new JSONObject();
         JSONArray devices = new JSONArray();
 
@@ -297,13 +327,27 @@ public class DeviceController {
                 .put("name", device.getName())
                 .put("status", device.getStatus())
                 .put("enabled", config.general().enabled())
-                .put("fileName", config.parser().fileName())
+                .put("fileName", currentFileName(device))
                 .put("parserType", config.parser().parserType().getDisplayName())
                 .put("simulationEnabled", config.simulation().enabled())
                 .put("simulating", device.isSimulating()));
         }
 
         return result.put("success", true).put("devices", devices).put("count", devices.length());
+    }
+
+    /**
+     * The name of the file the device is actually running, or empty when it has none. The configured
+     * file name only records what the device was created with; an upload or a revert changes the file
+     * on disk and leaves that setting alone, so it must not be shown as "the current file".
+     */
+    private String currentFileName(LogixEmulatorDevice device) {
+        String path = deviceManager.getDeviceFilePath(device);
+        if (path == null || path.isEmpty()) {
+            return "";
+        }
+        File f = new File(path);
+        return f.exists() ? f.getName() : "";
     }
 
     public JSONObject handleDeviceStatus(RequestContext ctx, HttpServletResponse resp) throws JSONException {
@@ -314,6 +358,11 @@ public class DeviceController {
         } catch (Exception e) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             return null;
+        }
+
+        JSONObject limited = GatewayAuthHelper.rateLimited(readRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
         }
 
         JSONObject result = new JSONObject();
@@ -340,7 +389,7 @@ public class DeviceController {
         return result.put("success", true)
             .put("deviceName", deviceName)
             .put("status", device.getStatus())
-            .put("fileName", config.parser().fileName())
+            .put("fileName", hasFile ? file.getName() : "")
             .put("hasFile", hasFile)
             .put("fileSize", hasFile ? file.length() : 0)
             .put("lastModified", hasFile ? file.lastModified() : 0)
@@ -372,11 +421,9 @@ public class DeviceController {
             return result.put("success", false).put("error", "CSRF validation failed");
         }
 
-        RateLimiter.RateLimitResult writeRate = writeRateLimiter.checkRequest(
-            GatewayAuthHelper.getUsername(ctx), GatewayAuthHelper.getClientIP(ctx));
-        if (!writeRate.isAllowed()) {
-            resp.setStatus(429);
-            return result.put("success", false).put("error", "Rate limit exceeded");
+        JSONObject limited = GatewayAuthHelper.rateLimited(writeRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
         }
 
         String deviceName = ctx.getParameter("name");

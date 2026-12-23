@@ -157,6 +157,18 @@ class IncrementalAddressSpaceUpdaterTest {
     }
 
     @Test
+    @DisplayName("A STRING array member of a structure is compared element by element, as String nodes the builder creates")
+    void testStringArrayMemberElementsAreCompared() {
+        IncrementalAddressSpaceUpdater.CompareResult result =
+            updater.compare(stringArrayMemberData("old"), stringArrayMemberData("new"));
+
+        // AddressSpaceBuilder makes Lab.Names[0] and Lab.Names[1] value-carrying String nodes, so a change
+        // to the member has to show up against each of them; as object nodes they were invisible here.
+        assertThat(result.changedTags).containsKeys("Lab.Names[0]", "Lab.Names[1]");
+        assertThat(result.changedTags.get("Lab.Names[1]").newValue).isEqualTo("new");
+    }
+
+    @Test
     @DisplayName("Should handle empty data structures")
     void testEmptyData() {
         JsonObject emptyOld = new JsonObject();
@@ -609,6 +621,32 @@ class IncrementalAddressSpaceUpdaterTest {
             tags.add(tag);
         }
 
+        data.add("global_tags", tags);
+        return data;
+    }
+
+    /** Lab : LabelType, where LabelType has STRING Names[2] (members LEN and DATA), carrying the given text. */
+    private JsonObject stringArrayMemberData(String text) {
+        JsonObject names = new JsonObject();
+        names.addProperty("name", "Names");
+        names.addProperty("data_type", "STRING");
+        names.addProperty("dimensions", "2");
+        names.addProperty("value", text);
+        JsonArray stringMembers = new JsonArray();
+        JsonObject len = new JsonObject();
+        len.addProperty("name", "LEN");
+        len.addProperty("data_type", "DINT");
+        stringMembers.add(len);
+        names.add("udt_members", stringMembers);
+        JsonArray labMembers = new JsonArray();
+        labMembers.add(names);
+        JsonObject lab = new JsonObject();
+        lab.addProperty("name", "Lab");
+        lab.addProperty("data_type", "LabelType");
+        lab.add("udt_members", labMembers);
+        JsonArray tags = new JsonArray();
+        tags.add(lab);
+        JsonObject data = new JsonObject();
         data.add("global_tags", tags);
         return data;
     }

@@ -1,198 +1,111 @@
 # Logix PLC Emulator
 
-An Ignition module that turns a real Rockwell Logix program export into a fully-tagged, live-simulated test PLC — no hardware required.
+An Ignition 8.3 module that reads a Rockwell Logix program export (an **L5K file**
+from Studio 5000) and serves its **tag structure over OPC UA**, with
+Logix-style addresses and **simulated values**. It exists so an Ignition project
+can be built and tested against the exact tags of a PLC you cannot connect to.
 
-> **Not an Inductive Automation product, and not supported by Inductive Automation.** Independent work, largely built with AI tools and tested for one purpose on a limited subset of gateway versions and platforms. Take the ideas; fork and review it before it goes near production. Feedback is welcome in Issues; improvements are made where possible, but no support is guaranteed. [NOTICE.md](NOTICE.md) says more.
+> **Not an Inductive Automation product, and not supported by Inductive Automation.** Independent work, largely built with AI tools and tested on one gateway version (8.3.10). Fork and review it before it goes near production. [NOTICE.md](NOTICE.md) says more.
 
-## Why this exists
-
-Ignition projects are built against the tag structures of real PLCs — but the
-real PLC is usually unavailable: it's running a plant, it's on a customer
-site, or it doesn't exist yet. Generic simulators don't help, because the hard
-part isn't producing changing values; it's matching the **exact** tag tree the
-project will bind to — UDTs, AOIs, arrays and all.
-
-**This module turns the PLC's own program export into the test PLC.** Feed it
-the L5K file from Studio 5000 and it emulates that controller's complete tag
-structure through Ignition's OPC-UA server, with configurable simulated
-values and hot-reload — develop, demonstrate, and acceptance-test with zero
-PLC hardware and zero risk to a running plant.
-
-The full purpose, definition of done, and permanent won't-do list live in
-[docs/PROJECT_CHARTER.md](docs/PROJECT_CHARTER.md) — the charter drives every
-release decision.
-
-## What it looks like
-
-The screenshots below are a synthetic demo plant program — `DemoWWTP`, a
-hand-written L5K export with generic pump/valve/tank tags (392 tags, 86 UDT
-instances) invented for these screenshots — emulated on a live 8.3.10 test
-gateway. The module parses real site exports just as well (that's what the
-fidelity test corpus is for); a synthetic device is pictured here so nothing
-published identifies a real facility.
-
-![Connection Browser dashboard](docs/images/connection-browser-dashboard.png)
-*The module's landing page inside Gateway Config: two emulated devices,
-392 tags, one healthy and one simulating — `Packaging_PLC` was given a
-truncated export and failed to load, so it has no tags and is not counted as
-simulating. This is the "is it working" screen.*
-
-![Tag Browser with a live, populated tag tree](docs/images/tag-browser-live-tree.png)
-*The Tag Browser expanded into a synthetic pump UDT (`PUMP_101`) nested under
-`Controller:Global`, Live mode on, showing its `RunTimer`/`Fault`/`FlowRate`/
-`RemoteAuto`/`RunHours`/`Running` members, with `FlowRate` and `RunHours`
-changing each second under simulation. Folder counts, data types and values
-come from the parsed program.*
-
-![Simulation Control with bulk simulation enabled](docs/images/simulation-control.png)
-*Simulation Control across both devices: `DemoWWTP` is running with bulk
-simulation on (375 tags simulating; timer and counter presets are left
-static; open its row for Enable/Disable All and
-per-scope controls), and the faulted `Packaging_PLC` shows a red status dot.
-This is acceptance testing with no PLC hardware.*
-
-![OPC device connections, unfiltered](docs/images/opc-device-connections.png)
-*The emulator is a normal Ignition device driver: both devices appear under
-Devices → Connections, `DemoWWTP` `RUNNING` and `Packaging_PLC` reporting its
-parse error, like any real device.*
-
-![Emulated tags subscribed in the OPC UA Quick Client](docs/images/opc-ua-quick-client.png)
-*The emulation is real OPC-UA: the standard Ignition Quick Client browses into
-`[DemoWWTP]PUMP_101` and subscribes to five members with `GOOD` quality.
-Any Designer, script or binding sees the same values.*
+> **This module is finished.** The owner has narrowed it to what is described
+> here and frozen it: it gets security fixes and fixes for broken workflows, not new
+> features. [docs/PROJECT_CHARTER.md](docs/PROJECT_CHARTER.md) lists what will
+> never be built.
 
 ## What it does
 
-| Capability | Detail |
-| --- | --- |
-| Device driver | Appears as a standard OPC-UA device connection, `RUNNING`/`FAULTED` like any real driver |
-| Driver-matching tag addressing | NodeIds are swap-compatible with Ignition's native Allen-Bradley Logix driver — see [Tag Addressing](#tag-addressing) |
-| Rockwell L5K import | Full UDT/AOI expansion, 22 predefined types, module I/O tags — grammar-verified against real site exports |
-| JSON / CSV import | Generic tag definitions and variable lists, for non-Rockwell test scenarios |
-| Simulation engine | STATIC, RAMP, SINE, RANDOM, TOGGLE patterns, per-tag or bulk-by-scope |
-| Hot reload | Tag tree updates automatically when the PLC file changes on disk, including array and nested-member changes |
-| Connection Browser UI | Single-page app: Dashboard, Devices, Tags, Simulation, Diagnostics — tag exploration, live values, writes, file upload |
-| File versioning | Last 5 versions kept; list and revert via REST or the UI |
-| Security | Path traversal prevention, rate limiting, gateway auth on every route, `ExternalAccess`-based read-only enforcement |
+- Parses an **L5K** export (or a JSON or CSV tag list) and builds the tags it describes:
+  controller and program tags, UDTs, AOIs, arrays, and the common built-in types
+  (TIMER, COUNTER, PID and so on).
+- Serves them from the gateway's own OPC UA server under a device connection, with
+  node ids that match Ignition's native Allen-Bradley Logix driver, so a binding
+  written against the emulator binds to the real PLC later ([docs/ADDRESSING.md](docs/ADDRESSING.md)).
+- Gives each tag a value: the initial value in the export for single tags, then
+  whatever you write, or a **simulated** pattern (ramp, sine, random, toggle or static).
+- Reloads the tags when the file changes on disk or when you upload a new one.
+
+## What it does not do
+
+- **It does not run PLC logic.** No ladder, structured text or function blocks are
+  executed. Nothing in the program changes a tag; only you (a write) and the
+  simulation do.
+- It is not a controller on the network: no EtherNet/IP or CIP. Ignition reaches it
+  through OPC UA only.
+- Initial values come from the export for single tags only. Array elements and
+  the members of structures (UDTs, AOIs, TIMERs and so on) start at 0, false or empty.
+- Only **L5K** is read for Rockwell programs. A `.l5x` upload is refused with a
+  message asking for an L5K export.
+
+## Who it is for
+
+Ignition developers and integrators who need realistic tags before, or without,
+the PLC: building a project ahead of commissioning, demonstrating, or testing a
+binding or script against the real tag tree and checking it still works when the
+device is swapped for the real one. If you need the PLC's *behaviour*, use a PLC.
 
 ## How to use it
 
-1. **Install.** Download `LogixPLCEmulator-{version}.modl` from
-   [releases](../../releases), open Gateway Config → System → Modules →
-   *Install or Upgrade a Module*, and select the file. The module ships
-   signed with the Gaskony keystore.
-2. **Create a device.** Config → OPC UA → Device Connections → *Create New
-   Device* → device type **Logix PLC Emulator**. Give it a name, pick a
-   **Parser Type** (Rockwell/L5K, JSON or CSV), and either paste/upload a
-   file straight away or save first and add the file later from the
-   Connection Browser.
-3. **Browse it.** Open the **Logix PLC Emulator** section under Connections
-   in the left nav (or the *Devices* page directly) to reach the Connection
-   Browser. The **Tags** view shows the parsed tree with live values; the
-   **Simulation** view turns on changing values without touching the source
-   file; **Diagnostics** shows engine health.
-4. **Bind to it like a real PLC.** Because NodeIds match the native
-   Allen-Bradley Logix driver, any binding built against the emulator works
-   unchanged when the emulated device is swapped for the real one later.
+1. **Install.** Platform → System → Modules → *Install or Upgrade Module*, and pick the `.modl`.
+   (An unsigned build also needs the gateway started with `-Dignition.allowunsignedmodules=true`
+   and its certificate trusted on the commissioning page.)
+2. **Create a device.** Connections → Devices → Connections → *Create Device Connection* →
+   **Logix PLC Emulator**. Give it a name and a **Parser Type** (ROCKWELL for an L5K export,
+   JSON or CSV), and save. The device shows *Ready - Waiting for file upload*.
+3. **Upload the file.** Connections → **Logix PLC Emulator → Devices** (the module's own page).
+   Choose the device, drop or choose the L5K file and press *Upload*. The device goes to
+   *Running* and its tags appear on the **Tags** page and on the OPC UA server.
+4. **Use the tags.** Browse `[<DeviceName>]` in the gateway's Quick Client (Connections → OPC → Quick Client; look under *Devices*),
+   or bind to it from a Designer tag or script. To make values move, tick **Enable Simulation**
+   in the device settings, then use the module's **Simulation** page.
 
----
+Writing to the module needs the gateway **Administrator** role; looking needs any signed-in user.
 
-## Tag Addressing
+## The module's page
 
-The emulator's OPC-UA NodeIds are **swap-compatible with Ignition's native
-Allen-Bradley Logix driver** — a tag binding developed against the emulator
-works unchanged when the device is swapped for the real PLC (charter §2.2).
-Controller-scoped tags are addressed by the bare tag name (`SystemClock`),
-program-scoped tags use `Program:<ProgramName>.<Tag>`, arrays fully expand to
-their elements, and BOOL arrays are DWORD-packed (`Tag[word].bit`) exactly as
-the real driver requires. The full grammar for every construct (UDT/AOI
-members, multi-dimensional arrays, predefined types, module I/O tags,
-External Access) is normative in [docs/ADDRESSING.md](docs/ADDRESSING.md).
+Connections → Logix PLC Emulator → Devices (also `/app/logix-connection-browser`).
 
-## Supported Formats
+- **Dashboard**: device count, total tags, how many devices are simulating or running.
+- **Devices**: upload a file to a device, see its status and current file, delete the file, and revert to one of the last five uploads.
+- **Tags**: tree or flat view of a device's tags, search, live values, write a value, start or stop simulation of one tag, copy a tag's path.
+- **Simulation**: start or stop simulation for every tag, for the controller tags or for the program tags, or one tag at a time.
 
-- **Rockwell L5K** (Allen-Bradley Studio 5000 / RSLogix 5000 export) — **the
-  only supported Rockwell format.** Export text it cannot parse fails with a
-  clear error rather than a substituted demo tag structure.
-- **Rockwell L5X** (XML export) — **not supported.** Uploading a `.l5x` is
-  rejected with a message asking you to export as L5K instead.
-- **JSON** — Generic JSON tag definitions.
-- **CSV** — Variable lists.
+The screenshots are of a synthetic demo plant (`test/real/fixtures/demo-plant.l5k`: generic pumps, valves and tanks, 392 tags) on an 8.3.10 gateway, recaptured by `test/real/screenshots.js`. `Packaging_PLC` was given a truncated export, so it shows an error and has no tags.
 
-### Rockwell Logix Features
+![Dashboard](docs/images/connection-browser-dashboard.png)
+![Tag Browser](docs/images/tag-browser-live-tree.png)
+![Simulation](docs/images/simulation-control.png)
+![The device under Connections → Devices → Connections](docs/images/opc-device-connections.png)
 
-- Driver-matching NodeIds for every construct (see [Tag Addressing](#tag-addressing))
-- 22 predefined types (TIMER, COUNTER, PID, PIDE, …), matched against Rockwell reference manuals and real exports
-- Full UDT expansion with nested members, array-of-UDT and array members inside a UDT
-- AOI support, including `EnableIn`/`EnableOut`
-- Hierarchical browse structure matching real CompactLogix/ControlLogix PLCs
-- Process Control: PID, PIDE, ALARM_ANALOG, ALARM_DIGITAL
-- Motion Control: AXIS_CIP_DRIVE, AXIS_VIRTUAL, MOTION_GROUP, CAM ([known limitations](docs/KNOWN_ISSUES.md))
+## Formats
 
-## The Web UI
+| Format | Notes |
+| --- | --- |
+| Rockwell **L5K** | The Rockwell format. Text it cannot parse is refused with an error; it never substitutes demo tags. |
+| JSON | `{"controller": "...", "tags": [{"name", "type", "scope"}]}`. See `test/real/fixtures/plant.json`. |
+| CSV | One tag per line: `name,type,initialValue,description`. A first line starting `name`, `tag` or `tagname` is taken as a header and skipped; without one, every line is a tag. See `test/real/fixtures/plant.csv`. |
 
-The Connection Browser is a single-page app mounted into Gateway Config under
-**Connections → Logix PLC Emulator → Devices** (also reachable directly at
-`/app/logix-connection-browser`, or as a standalone full-page view via the
-"Dedicated Page" link in its sidebar). It has five views:
+## REST routes
 
-- **Dashboard** — device/tag counts, simulation and health status at a glance
-- **Devices** — upload/replace PLC files, inspect status, manage file versions
-- **Tags** — tree or flat browsing, live values, inline write, per-tag simulate
-- **Simulation** *(beta)* — enable/disable simulation in bulk, by scope or globally
-- **Diagnostics** — simulation engine and device health detail
+The page uses these, and they can be called by anything signed in to the gateway:
+[docs/API_REFERENCE.md](docs/API_REFERENCE.md).
 
-The web UI meets WCAG 2.1 AA across all five views.
+## Building and testing
 
-## API Endpoints
+```bash
+./gradlew clean build          # unit tests + the .modl in build/ (unsigned unless you add signing, see docs/SIGNING.md)
+cd test/real && npm install && npx playwright install chromium && npm test
+```
 
-Public: `/health`, `/auth/status`, `/auth/check`. Others need a login; changing state needs `Administrator`.
-
-| Method | Endpoint | Description |
-| -------- | ---------- | ------------- |
-| POST | `/data/logixemulator/upload` | Upload PLC file to device |
-| GET | `/data/logixemulator/devices` | List all emulated devices |
-| GET | `/data/logixemulator/device/:name/status` | Device status and file info |
-| GET | `/data/logixemulator/device/:name/tags` | Get tag tree (paginated) |
-| GET | `/data/logixemulator/device/:name/tags/children` | Get children of a tag/folder path |
-| GET | `/data/logixemulator/device/:name/tags/live` | Live tag values |
-| GET | `/data/logixemulator/device/:name/tags/simulated` | List currently-simulated tag paths |
-| POST | `/data/logixemulator/device/:name/tag/write` | Write tag value |
-| POST | `/data/logixemulator/device/:name/tag/simulate` | Toggle per-tag simulation |
-| POST | `/data/logixemulator/device/:name/simulation/scope` | Bulk enable/disable by scope |
-| POST | `/data/logixemulator/device/:name/simulation/all` | Enable/disable all simulation |
-| GET | `/data/logixemulator/device/:name/versions` | List retained file versions (last 5) |
-| POST | `/data/logixemulator/device/:name/versions/revert` | Revert to a previous file version |
-| DELETE | `/data/logixemulator/device/:name/delete` | Delete device file |
-| GET | `/data/logixemulator/system/stats` | System-level stats |
-| GET | `/data/logixemulator/system/logs` | Recent gateway log lines |
-| GET | `/data/logixemulator/health` | Health check (public) |
+The second line starts a throwaway Ignition 8.3 gateway in Docker, installs the module and drives
+it: REST, the gateway's configuration pages, the module's page in a browser, and a real OPC UA client.
+It needs only Docker and Node. [docs/TESTING.md](docs/TESTING.md) lists every action and its test.
 
 ## Documentation
 
-- **[QUICK_START.md](docs/QUICK_START.md)** - Quick start guide
-- **[BUILD.md](docs/BUILD.md)** - Building and packaging
-- **[SIGNING.md](docs/SIGNING.md)** - Module signing configuration
-- **[TESTING.md](docs/TESTING.md)** - Testing procedures
-- **[DEVELOPMENT.md](docs/DEVELOPMENT.md)** - Development guide
-- **[CHANGELOG.md](CHANGELOG.md)** - Version history
-- **[SECURITY_TESTING.md](docs/SECURITY_TESTING.md)** - Security documentation
-
-## Status
-
-**Status**: Production Ready
-**Requires**: Ignition 8.3+ | Java 17
-
-## Building
-
-```bash
-cd logix-emulator-module
-chmod +x gradlew
-./gradlew clean build
-```
-
-The signed module will be at `build/LogixPLCEmulator-{version}.modl`.
+[Quick start](docs/QUICK_START.md) · [REST routes](docs/API_REFERENCE.md) · [Addressing](docs/ADDRESSING.md) ·
+[L5K grammar](docs/L5K-GRAMMAR.md) · [Architecture](docs/ARCHITECTURE.md) · [Known issues](docs/KNOWN_ISSUES.md) ·
+[Testing](docs/TESTING.md) · [Building](docs/BUILD.md) · [Signing](docs/SIGNING.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 ## Licence
 
-Apache License 2.0 — see [LICENSE](LICENSE) for details.
+Apache License 2.0, see [LICENSE](LICENSE). Requires Ignition 8.3 and Java 17.

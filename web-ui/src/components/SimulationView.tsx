@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import PageHeader from './PageHeader'
 import { API } from '../constants/api'
-import { apiGet, apiPost } from '../utils/apiClient'
+import { apiGet, apiPost, messageOf } from '../utils/apiClient'
 import { DeviceInfo } from '../types/device'
 import { getStatusColor } from '../utils/statusColor'
 import './SimulationView.css'
@@ -29,6 +29,8 @@ function SimulationView() {
   const [simLoading, setSimLoading] = useState(false)
   const [actionLoading, setActionLoading] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [simError, setSimError] = useState<string | null>(null)
   const [expandedDevice, setExpandedDevice] = useState<string | null>(null)
   const timerRef = useRef<number | null>(null)
 
@@ -37,8 +39,8 @@ function SimulationView() {
       const data = await apiGet<{ devices: DeviceInfo[] }>(API.DEVICES)
       setDevices(data.devices || [])
       setError(null)
-    } catch {
-      setError('Failed to load devices')
+    } catch (err) {
+      setError(`Could not load the device list. ${messageOf(err, '')}`)
     } finally {
       setLoading(false)
     }
@@ -46,6 +48,7 @@ function SimulationView() {
 
   const fetchSimState = useCallback(async (deviceName: string) => {
     setSimLoading(true)
+    setSimError(null)
     try {
       const data = await apiGet<DeviceSimState>(API.DEVICE_TAGS_SIMULATED(deviceName))
       setSimState({
@@ -53,8 +56,9 @@ function SimulationView() {
         simulatedTags: data.simulatedTags || [],
         count: data.count || 0,
       })
-    } catch {
+    } catch (err) {
       setSimState(null)
+      setSimError(`Could not read the simulation state of ${deviceName}. ${messageOf(err, '')}`)
     } finally {
       setSimLoading(false)
     }
@@ -78,13 +82,14 @@ function SimulationView() {
 
   const handleEnableAll = useCallback(async (deviceName: string) => {
     setActionLoading('enableAll')
+    setActionError(null)
     try {
       const data = await apiPost<{ success: boolean }>(API.DEVICE_SIMULATION_ALL(deviceName), { enabled: true })
       if (data.success) {
         await fetchSimState(deviceName)
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Enable all failed')
+      setActionError(messageOf(err, 'Enable all: the change did not go through. Try again.'))
     } finally {
       setActionLoading(null)
     }
@@ -92,13 +97,14 @@ function SimulationView() {
 
   const handleDisableAll = useCallback(async (deviceName: string) => {
     setActionLoading('disableAll')
+    setActionError(null)
     try {
       const data = await apiPost<{ success: boolean }>(API.DEVICE_SIMULATION_ALL(deviceName), { enabled: false })
       if (data.success) {
         await fetchSimState(deviceName)
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Disable all failed')
+      setActionError(messageOf(err, 'Disable all: the change did not go through. Try again.'))
     } finally {
       setActionLoading(null)
     }
@@ -106,13 +112,14 @@ function SimulationView() {
 
   const handleToggleTag = useCallback(async (deviceName: string, tagPath: string) => {
     setActionLoading(tagPath)
+    setActionError(null)
     try {
       const data = await apiPost<{ success: boolean }>(API.DEVICE_TAG_SIMULATE(deviceName), { tagPath })
       if (data.success) {
         await fetchSimState(deviceName)
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Tag toggle failed')
+      setActionError(messageOf(err, 'Tag toggle: the change did not go through. Try again.'))
     } finally {
       setActionLoading(null)
     }
@@ -120,13 +127,14 @@ function SimulationView() {
 
   const handleScopeAction = useCallback(async (deviceName: string, scope: string, enabled: boolean) => {
     setActionLoading(`scope-${scope}-${enabled}`)
+    setActionError(null)
     try {
       const data = await apiPost<{ success: boolean }>(API.DEVICE_SIMULATION_SCOPE(deviceName), { scope, enabled })
       if (data.success) {
         await fetchSimState(deviceName)
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Scope action failed')
+      setActionError(messageOf(err, 'Scope action: the change did not go through. Try again.'))
     } finally {
       setActionLoading(null)
     }
@@ -158,12 +166,13 @@ function SimulationView() {
     <div className="simulation-view">
 
       {/* Header — floating gradient card */}
-      <PageHeader icon={Zap} title="Simulation Control" subtitle="Manage tag simulation across devices" badge="Beta">
+      <PageHeader icon={Zap} title="Simulation Control" subtitle="Manage tag simulation across devices">
         <button className="sim-refresh-btn" onClick={fetchDevices} title="Refresh devices">
           <RefreshCw size={14} />
         </button>
       </PageHeader>
 
+      <div className="view-body">
       {/* Stat cards */}
       <div className="sim-stat-grid">
         <div className="sim-stat-card">
@@ -184,7 +193,7 @@ function SimulationView() {
           <div className="sim-empty">
             <HardDrive size={32} />
             <p>No devices configured</p>
-            <p className="sim-empty-detail">Create devices in Config &rarr; OPC UA &rarr; Device Connections</p>
+            <p className="sim-empty-detail">Create one under Connections &rarr; Devices &rarr; Connections &rarr; Create Device Connection &rarr; Logix PLC Emulator</p>
           </div>
         ) : (
           devices.map(device => {
@@ -229,18 +238,29 @@ function SimulationView() {
                   <div className="sim-device-body">
                     {simLoading ? (
                       <div className="sim-device-loading">Loading simulation state...</div>
+                    ) : simError ? (
+                      <div className="sim-device-notice" role="alert">
+                        <AlertCircle size={14} />
+                        <span>{simError}</span>
+                      </div>
                     ) : !device.simulationEnabled ? (
                       <div className="sim-device-notice">
                         <AlertCircle size={14} />
-                        <span>Simulation is not enabled for this device. Enable it in the device configuration settings.</span>
+                        <span>Simulation is switched off for this device. Open Connections &rarr; Devices &rarr; Connections, edit {device.name}, tick Enable Simulation under Simulation Settings and save.</span>
                       </div>
                     ) : !simState?.simulationEngineAvailable ? (
                       <div className="sim-device-notice">
                         <AlertCircle size={14} />
-                        <span>Simulation engine not available. The device may not be running.</span>
+                        <span>The simulation engine for {device.name} is not running because the device is {device.enabled ? `in state "${device.status}"` : 'disabled'}. {device.enabled ? 'Fix the status shown above (upload a valid file if it says Error or Waiting), then Refresh.' : 'Enable the device on the Connections \u2192 Devices \u2192 Connections page.'}</span>
                       </div>
                     ) : (
                       <>
+                        {actionError && (
+                          <div className="sim-device-notice" role="alert">
+                            <AlertCircle size={14} />
+                            <span>{actionError}</span>
+                          </div>
+                        )}
                         <div className="sim-controls">
                           <div className="sim-controls-label">
                             <Zap size={14} />
@@ -274,14 +294,14 @@ function SimulationView() {
                               onClick={() => handleScopeAction(device.name, 'Controller:Global', true)}
                               disabled={actionLoading !== null}
                             >
-                              <Play size={10} /> Global
+                              <Play size={10} /> Start Global
                             </button>
                             <button
                               className="sim-scope-btn"
                               onClick={() => handleScopeAction(device.name, 'Programs', true)}
                               disabled={actionLoading !== null}
                             >
-                              <Play size={10} /> Programs
+                              <Play size={10} /> Start Programs
                             </button>
                             <button
                               className="sim-scope-btn sim-scope-stop"
@@ -311,7 +331,7 @@ function SimulationView() {
                                   <span className="sim-tag-path" title={tag.path}>
                                     {tag.path.split('/').pop() || tag.path}
                                   </span>
-                                  <span className="sim-tag-pattern">{tag.pattern || 'sine'}</span>
+                                  <span className="sim-tag-pattern">{tag.pattern || 'default'}</span>
                                   <button
                                     className="sim-tag-stop-btn"
                                     onClick={() => handleToggleTag(device.name, tag.path)}
@@ -339,6 +359,7 @@ function SimulationView() {
             )
           })
         )}
+      </div>
       </div>
     </div>
   )

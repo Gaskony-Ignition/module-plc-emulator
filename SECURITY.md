@@ -1,90 +1,27 @@
-# Security Best Practices
+# Security
 
-## Module Signing Credentials
+## Reporting a problem
 
-### ⚠️ CRITICAL SECURITY REQUIREMENT
+Open a private security advisory on the repository's GitHub page, or an issue that does not
+include exploit details. The module is frozen ([docs/PROJECT_CHARTER.md](docs/PROJECT_CHARTER.md)):
+security fixes are the one kind of change that will still be made.
 
-**NEVER commit signing credentials to version control!**
+## What the module enforces
 
-### Development Setup
+- **Who can do what.** Every route except `/health`, `/auth/status` and `/auth/check` needs a signed-in
+  gateway user. Every route that changes something needs the Administrator role and the
+  `X-Requested-With: XMLHttpRequest` header. Tested in `test/real/suite-rest.js` with an
+  Administrator, an Operator and an anonymous caller.
+- **Uploads.** A file is checked for size (the device's *Max File Size (MB)*, 1 to 500) and for being
+  an L5K, JSON or CSV file before it is stored. File names are sanitised and stored only inside
+  `data/logix-emulator/`; deleting is limited to that folder.
+- **Rate limits** per user and per address, per hour (see [docs/API_REFERENCE.md](docs/API_REFERENCE.md)).
+- **No XML is parsed.** The module reads L5K, JSON and CSV text only; L5X is refused.
+- **Read-only tags** marked `ExternalAccess := Read Only` in the export cannot be written or simulated.
 
-1. **Copy the template file:**
-   ```bash
-   cp gradle.properties.template gradle.properties
-   ```
+The OPC UA server and its logins belong to Ignition; the module adds nodes to it and nothing else.
 
-2. **Fill in your development credentials** in `gradle.properties`
-   - The file is in `.gitignore` and will NOT be committed
+## Signing credentials
 
-3. **Or use environment variables** (recommended):
-   ```bash
-   export IGNITION_KEYSTORE_PASSWORD="your-dev-password"
-   export IGNITION_CERT_PASSWORD="your-dev-password"
-   ./gradlew build
-   ```
-
-### Production/CI/CD Setup
-
-**ALWAYS use environment variables for production builds:**
-
-```bash
-# Set in CI/CD secrets (GitHub Actions, Jenkins, etc.)
-export IGNITION_KEYSTORE_PASSWORD="${{ secrets.PROD_KEYSTORE_PASSWORD }}"
-export IGNITION_CERT_PASSWORD="${{ secrets.PROD_CERT_PASSWORD }}"
-
-# Build the module
-./gradlew build
-```
-
-### Generating New Certificates
-
-For production use, generate new certificates with private passwords:
-
-```bash
-# See SIGNING.md for the full keytool commands to generate new certificates.
-# Use STRONG passwords and store them in your organization's secret management system.
-```
-
-### Current Certificates
-
-The development certificates in this repository:
-- **keystore.jks** - Development self-signed certificate
-- **certificate.der** - Development public certificate
-- **Password**: [stored in CI secrets]
-
-These certificates are:
-- ✅ Safe for development and testing
-- ✅ Allow immediate clone-and-build (with credentials from secret management)
-- ❌ **NOT for production use**
-- ❌ Passwords must never be committed to version control
-
-### Security Checklist
-
-Before deploying to production:
-
-- [ ] Generate new production certificates
-- [ ] Use strong passwords (20+ characters, random)
-- [ ] Store passwords in secrets management (Vault, AWS Secrets, etc.)
-- [ ] Configure CI/CD to inject secrets as environment variables
-- [ ] Verify `gradle.properties` is in `.gitignore`
-- [ ] Never commit real credentials to version control
-- [ ] Rotate certificates annually
-
-### If Credentials Are Accidentally Committed
-
-If production credentials are accidentally committed:
-
-1. **Immediately revoke the certificates**
-2. **Generate new certificates** with new passwords
-3. **Remove from git history**:
-   ```bash
-   # Use git-filter-repo or BFG Repo-Cleaner
-   git filter-repo --path gradle.properties --invert-paths
-   git push --force
-   ```
-4. **Audit**: Check if compromised certificates were used
-5. **Notify**: Inform security team and stakeholders
-
-### Contact
-
-Security issues: [Report here]
+Never commit a keystore, a certificate's private key or `gradle.properties`.
+[docs/SIGNING.md](docs/SIGNING.md) says how signing is configured.

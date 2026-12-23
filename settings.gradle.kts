@@ -28,4 +28,4 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 rootProject.name = "logix-emulator"
 
-include(":gateway", ":common", ":web-ui")
+include(":gateway", ":web-ui")

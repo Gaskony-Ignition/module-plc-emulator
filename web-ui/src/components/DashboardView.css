@@ -18,7 +18,7 @@
 /* Stats cards grid */
 .app-wrapper .dashboard-stats-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); /* four cards share one row at 1366 px wide, so the page fits at 640 px high */
   gap: var(--spacing-md);
   margin-bottom: var(--spacing-lg);
 }
@@ -155,4 +155,11 @@
 
 .app-wrapper .dashboard-view::-webkit-scrollbar-thumb:hover {
   background: var(--border-hover);
+}
+
+.app-wrapper .dashboard-empty-hint {
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
 }

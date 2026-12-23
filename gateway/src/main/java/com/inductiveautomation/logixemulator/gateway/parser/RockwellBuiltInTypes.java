@@ -65,7 +65,7 @@ public final class RockwellBuiltInTypes {
         // STRING (base) — ADDRESSING.md §3.10, DOC-CONFIRMED (Kevin Herron, IA staff, verbatim):
         // "with the v21 driver the LEN and DATA members are always browsable underneath the
         // String tag itself." Corpus <DataType Name="STRING"> shows LEN (DINT) + DATA (SINT[82]).
-        // A plain "STRING" tag DataType previously had no entry here at all, so L5XParser.parseTag
+        // A plain "STRING" tag DataType previously had no entry here at all, so the former L5X parser
         // never routed it through expandUdtInstance and it fell through to a bare scalar with no
         // .LEN/.DATA members (defect FIX-5). Custom STRING_n types already worked because the L5X
         // declares them as an ordinary <DataType> with LEN/DATA members - this makes base STRING

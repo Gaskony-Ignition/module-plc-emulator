@@ -8,6 +8,7 @@ import com.inductiveautomation.logixemulator.gateway.device.TagWriteDispatcher;
 import com.inductiveautomation.logixemulator.gateway.web.DeviceFileManager;
 import com.inductiveautomation.logixemulator.gateway.web.GatewayAuthHelper;
 import com.inductiveautomation.logixemulator.gateway.web.RateLimiter;
+import com.inductiveautomation.logixemulator.gateway.web.TagTreeBuilder;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -26,11 +27,17 @@ public class SimulationController {
 
     private final DeviceFileManager deviceManager;
     private final RateLimiter writeRateLimiter;
+    private final RateLimiter readRateLimiter;
 
     /** Vendor addressing policy — maps the browse-tree (slash) path clients send to canonical NodeIds. */
     private final AddressPolicy policy = new RockwellLogixPolicy();
 
     public SimulationController(DeviceFileManager deviceManager, RateLimiter writeRateLimiter) {
+        this(deviceManager, writeRateLimiter, new RateLimiter(Integer.MAX_VALUE, Integer.MAX_VALUE, java.util.concurrent.TimeUnit.HOURS.toMillis(1)));
+    }
+
+    public SimulationController(DeviceFileManager deviceManager, RateLimiter writeRateLimiter, RateLimiter readRateLimiter) {
+        this.readRateLimiter = readRateLimiter;
         this.deviceManager = deviceManager;
         this.writeRateLimiter = writeRateLimiter;
     }
@@ -92,31 +99,98 @@ public class SimulationController {
         return tagPath.replace("/", ".");
     }
 
-    /**
-     * Convert a string value to the appropriate type based on dataType.
-     */
-    Object convertValue(String value, String dataType) {
-        String type = dataType.toUpperCase();
+    /** One tag-tree index per device, rebuilt only when the device's parsed data is replaced (a reload). */
+    private final java.util.Map<String, Object[]> treeCache = new java.util.concurrent.ConcurrentHashMap<>();
 
-        try {
-            if (type.equals("BOOL") || type.equals("BOOLEAN")) {
-                return Boolean.parseBoolean(value) || value.equals("1") || value.equalsIgnoreCase("true");
-            } else if (type.equals("INT") || type.equals("SINT")) {
-                return Short.parseShort(value);
-            } else if (type.equals("DINT")) {
-                return Integer.parseInt(value);
-            } else if (type.equals("LINT")) {
-                return Long.parseLong(value);
-            } else if (type.equals("REAL") || type.equals("FLOAT")) {
-                return Float.parseFloat(value);
-            } else if (type.equals("LREAL") || type.equals("DOUBLE")) {
-                return Double.parseDouble(value);
-            }
-        } catch (NumberFormatException e) {
-            logger.debug("Could not convert {} to {}, using string", value, dataType);
+    private boolean typeFolder(LogixEmulatorDevice device, String path) throws JSONException {
+        typeShown(device, path); // makes sure the cached tree is current
+        Object[] cached = treeCache.get(device.getName());
+        return cached != null && ((TagTreeBuilder) cached[1]).isFolder(path);
+    }
+
+    private String typeShown(LogixEmulatorDevice device, String path) throws JSONException {
+        com.google.gson.JsonObject data = device.getParsedData();
+        if (data == null) {
+            return null;
         }
+        Object[] cached = treeCache.get(device.getName());
+        TagTreeBuilder tree;
+        if (cached != null && cached[0] == data) {
+            tree = (TagTreeBuilder) cached[1];
+        } else {
+            tree = new TagTreeBuilder(data);
+            // forget the trees of devices that have been deleted, so the cache cannot grow without end
+            treeCache.keySet().removeIf(n -> deviceManager.findDeviceByName(n).isEmpty());
+            treeCache.put(device.getName(), new Object[] {data, tree});
+        }
+        return tree.dataTypeOf(path);
+    }
 
-        return value;
+    /**
+     * For an element address that names an array but not a real element (wrong number of indices, an index past the
+     * end), the sentence saying what the valid range is; otherwise null.
+     */
+    private String elementProblem(LogixEmulatorDevice device, String tagPath) throws JSONException {
+        // every bracketed segment is an array reference, at any depth: Pump[1]/Names[2]
+        StringBuilder walked = new StringBuilder();
+        for (String segment : tagPath.split("/")) {
+            if (walked.length() > 0) {
+                walked.append('/');
+            }
+            int open = segment.indexOf('[');
+            int close = segment.indexOf(']', open + 1);
+            if (open < 0 || close < 0) {
+                walked.append(segment);
+                continue;
+            }
+            String base = walked + segment.substring(0, open);
+            walked.append(segment);
+            String shown = typeShown(device, base);
+            if (shown == null || !shown.endsWith("]")) {
+                continue;
+            }
+            String[] dims = shown.substring(shown.indexOf('[') + 1, shown.length() - 1).split(",");
+            String[] given = segment.substring(open + 1, close).split(",");
+            StringBuilder valid = new StringBuilder();
+            for (int i = 0; i < dims.length; i++) {
+                valid.append(i == 0 ? "" : ",").append("0..").append(Integer.parseInt(dims[i].trim()) - 1);
+            }
+            if (given.length != dims.length) {
+                return "'" + base + "' is an array " + shown + ", so an element needs " + dims.length + " index(es): "
+                    + base + "[" + valid + "].";
+            }
+            for (int i = 0; i < dims.length; i++) {
+                int idx;
+                try {
+                    idx = Integer.parseInt(given[i].trim());
+                } catch (NumberFormatException e) {
+                    return null;
+                }
+                if (idx < 0 || idx >= Integer.parseInt(dims[i].trim())) {
+                    return "Index out of range: '" + base + "' is " + shown + ", so the valid elements are " + base + "[" + valid + "].";
+                }
+            }
+        }
+        return null;
+    }
+
+    private static final java.util.regex.Pattern ELEMENT = java.util.regex.Pattern.compile("^(.*)\\[(\\d+)\\]$");
+
+    /**
+     * Logix addresses bit n of a BOOL array as {@code Tag[n]}; the emulator's nodes are DWORD-packed
+     * ({@code Tag[word].bit}, ADDRESSING.md 3.8). Rewrites the first form to the second for a BOOL array.
+     */
+    private String logixBoolElementAsBit(LogixEmulatorDevice device, String tagPath) throws JSONException {
+        java.util.regex.Matcher m = ELEMENT.matcher(tagPath);
+        if (!m.matches() || device.getParsedData() == null) {
+            return tagPath;
+        }
+        String array = typeShown(device, m.group(1));
+        if (array == null || !array.toUpperCase().startsWith("BOOL[")) {
+            return tagPath;
+        }
+        int n = Integer.parseInt(m.group(2));
+        return m.group(1) + "[" + (n / 32) + "]." + (n % 32);
     }
 
     private JSONObject validateDeviceName(String deviceName, HttpServletResponse resp) throws JSONException {
@@ -152,11 +226,9 @@ public class SimulationController {
             return result.put("success", false).put("error", "CSRF validation failed");
         }
 
-        RateLimiter.RateLimitResult writeRate = writeRateLimiter.checkRequest(
-            GatewayAuthHelper.getUsername(ctx), GatewayAuthHelper.getClientIP(ctx));
-        if (!writeRate.isAllowed()) {
-            resp.setStatus(429);
-            return result.put("success", false).put("error", "Rate limit exceeded");
+        JSONObject limited = GatewayAuthHelper.rateLimited(writeRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
         }
 
         String deviceName = ctx.getParameter("name");
@@ -178,7 +250,6 @@ public class SimulationController {
 
             String tagPath = requestJson.optString("tagPath", null);
             String valueStr = requestJson.optString("value", null);
-            String dataType = requestJson.optString("dataType", "STRING");
 
             if (tagPath == null || tagPath.trim().isEmpty()) {
                 resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -190,11 +261,16 @@ public class SimulationController {
                 return result.put("success", false).put("error", "value required");
             }
 
-            String opcuaPath = convertToNodeIdPath(tagPath);
-            Object typedValue = convertValue(valueStr, dataType);
-
             LogixEmulatorDevice device = deviceOpt.get();
-            TagWriteDispatcher.WriteResult writeResult = device.writeTagValue(opcuaPath, typedValue);
+            String opcuaPath = convertToNodeIdPath(logixBoolElementAsBit(device, tagPath));
+            TagWriteDispatcher.WriteResult writeResult;
+            try {
+                // the text is converted against the tag's own data type; any dataType in the body is ignored
+                writeResult = device.writeTagValue(opcuaPath, valueStr);
+            } catch (IllegalArgumentException badValue) {
+                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                return result.put("success", false).put("error", badValue.getMessage());
+            }
 
             switch (writeResult) {
                 case SUCCESS -> {
@@ -211,6 +287,30 @@ public class SimulationController {
                         .put("error", "Tag '" + tagPath + "' is read-only and cannot be written");
                 }
                 default -> {
+                    String outOfRange = elementProblem(device, tagPath);
+                    if (outOfRange != null) {
+                        resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                        return result.put("success", false).put("error", outOfRange);
+                    }
+                    String shown = typeShown(device, tagPath);
+                    if (shown != null && shown.endsWith("]")) {
+                        String base = shown.substring(0, shown.indexOf('['));
+                        String dims = shown.substring(shown.indexOf('[') + 1, shown.length() - 1);
+                        // One index per dimension: a 3-D array's element is Cube[0,0,0], and Cube[0,0] is refused.
+                        String first = "[" + "0,".repeat(dims.split(",").length - 1) + "0]";
+                        boolean expands = typeFolder(device, tagPath);
+                        String example = tagPath + first + ("BOOL".equalsIgnoreCase(base) ? ".0" : "");
+                        resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                        String how = !expands
+                            ? "The page lists it as one row and has no row for an element: use the gateway's Quick Client "
+                                + "(OPC > Quick Client), or POST the element's path to this route."
+                            : "Open its folder in the Tag Browser and write an element row"
+                                + ("STRING".equalsIgnoreCase(base) ? "" : "'s member (for example '" + tagPath + first + "/<member>')")
+                                + ", or POST that element's path to this route.";
+                        return result.put("success", false)
+                            .put("error", "'" + tagPath + "' is an array (" + shown + ") and cannot be written as a whole. "
+                                + (expands ? "" : "Write one element, for example '" + example + "'. ") + how);
+                    }
                     resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
                     return result.put("success", false)
                         .put("error", "Tag not found or write failed: " + tagPath);
@@ -249,11 +349,9 @@ public class SimulationController {
             return result.put("success", false).put("error", "CSRF validation failed");
         }
 
-        RateLimiter.RateLimitResult writeRate = writeRateLimiter.checkRequest(
-            GatewayAuthHelper.getUsername(ctx), GatewayAuthHelper.getClientIP(ctx));
-        if (!writeRate.isAllowed()) {
-            resp.setStatus(429);
-            return result.put("success", false).put("error", "Rate limit exceeded");
+        JSONObject limited = GatewayAuthHelper.rateLimited(writeRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
         }
 
         String deviceName = ctx.getParameter("name");
@@ -361,6 +459,11 @@ public class SimulationController {
             return null;
         }
 
+        JSONObject limited = GatewayAuthHelper.rateLimited(readRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
+        }
+
         JSONObject result = new JSONObject();
         String deviceName = ctx.getParameter("name");
 
@@ -380,7 +483,8 @@ public class SimulationController {
         JSONArray simulatedTags = new JSONArray();
         for (String tagPath : device.getSimulatedTags()) {
             JSONObject tagInfo = new JSONObject();
-            tagInfo.put("path", tagPath);
+            // Same slash paths the tag routes use, so a page can match a simulated tag to a row.
+            tagInfo.put("path", policy.toBrowsePath(tagPath));
             tagInfo.put("pattern", device.getTagSimulationPattern(tagPath));
             simulatedTags.put(tagInfo);
         }
@@ -417,11 +521,9 @@ public class SimulationController {
             return result.put("success", false).put("error", "CSRF validation failed");
         }
 
-        RateLimiter.RateLimitResult writeRate = writeRateLimiter.checkRequest(
-            GatewayAuthHelper.getUsername(ctx), GatewayAuthHelper.getClientIP(ctx));
-        if (!writeRate.isAllowed()) {
-            resp.setStatus(429);
-            return result.put("success", false).put("error", "Rate limit exceeded");
+        JSONObject limited = GatewayAuthHelper.rateLimited(writeRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
         }
 
         String deviceName = ctx.getParameter("name");
@@ -511,11 +613,9 @@ public class SimulationController {
             return result.put("success", false).put("error", "CSRF validation failed");
         }
 
-        RateLimiter.RateLimitResult writeRate = writeRateLimiter.checkRequest(
-            GatewayAuthHelper.getUsername(ctx), GatewayAuthHelper.getClientIP(ctx));
-        if (!writeRate.isAllowed()) {
-            resp.setStatus(429);
-            return result.put("success", false).put("error", "Rate limit exceeded");
+        JSONObject limited = GatewayAuthHelper.rateLimited(writeRateLimiter, ctx, resp);
+        if (limited != null) {
+            return limited;
         }
 
         String deviceName = ctx.getParameter("name");
@@ -544,15 +644,17 @@ public class SimulationController {
             JSONObject requestJson = new JSONObject(body);
             boolean enabled = requestJson.optBoolean("enabled", true);
 
+            int skippedReadOnly = 0;
             if (enabled) {
-                device.enableAllSimulation();
+                skippedReadOnly = device.enableAllSimulation();
             } else {
                 device.disableAllSimulation();
             }
 
             return result.put("success", true)
                 .put("enabled", enabled)
-                .put("simulatedTagCount", device.getSimulatedTagCount());
+                .put("simulatedTagCount", device.getSimulatedTagCount())
+                .put("skippedReadOnly", skippedReadOnly);
 
         } catch (Exception e) {
             logger.error("Error in bulk simulation all", e);
