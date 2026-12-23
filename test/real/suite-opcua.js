@@ -148,7 +148,7 @@ module.exports = async function opcua(C) {
     return pass(types.Arr_BOOL === 'BOOL[32]' && types.Arr_DINT === 'DINT[4]' && types.Arr_REAL === 'REAL[3]' && types.Arr_2D === 'DINT[2,3]' && JSON.stringify(msgRows) === JSON.stringify(['Controller:Global/Msgs[0]:STRING', 'Controller:Global/Msgs[1]:STRING']) && msgFolder && msgFolder.data_type === 'STRING[2]'
       && pumpsFolder && pumpsFolder.data_type === 'PumpType[3]' && JSON.stringify(pumpElems) === JSON.stringify(['Pumps[0]:PumpType', 'Pumps[1]:PumpType', 'Pumps[2]:PumpType'])
       && JSON.stringify(pumpMembers) === JSON.stringify(['Controller:Global/Pumps[1]/Flow:REAL', 'Controller:Global/Pumps[1]/Speed:DINT'])
-      && pw.status === 200 && pLive === '55' && pOpc === 55 && pRow.status === 400 && /Pumps\[0\]\/<member>/.test(pRow.json.error) && /Expand it in the Tag Browser/.test(pRow.json.error) && !/has no row for an element/.test(pRow.json.error) && /PumpType\[3\]/.test(pRow.json.error)
+      && pw.status === 200 && pLive === '55' && pOpc === 55 && pRow.status === 400 && /Pumps\[0\]\/<member>/.test(pRow.json.error) && /Open its folder in the Tag Browser/.test(pRow.json.error) && !/has no row for an element/.test(pRow.json.error) && /PumpType\[3\]/.test(pRow.json.error)
       && range.every((r) => r.status === 400) && /Index out of range.*Arr_BOOL\[0\.\.31\]/.test(range[0].json.error) && /Arr_2D\[0\.\.1,0\.\.2\]/.test(range[1].json.error)
       && /needs 2 index/.test(range[2].json.error) && /Arr_DINT\[0\.\.3\]/.test(range[3].json.error)
       && m1.status === 200 && ms.s1.value === 'abc' && ms.s0.value === '' && ms.len1.value === 3 && ms.d1.value === 97
