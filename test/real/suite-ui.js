@@ -398,14 +398,15 @@ module.exports = async function ui(C) {
     await folder('Pumps[1]').waitFor();
     await folder('Pumps[1]').click();
     await rowOf('Speed').first().waitFor();
+    // the row's own Write button is 24 px square and must show its pencil; the dialog's wider Write button is a different rule
+    const pencil = await rowOf('Speed').getByTitle('Write value').evaluate((b) => { const s = b.querySelector('svg'); const r = s ? s.getBoundingClientRect() : { width: 0, height: 0 }; const br = b.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), btnW: Math.round(br.width), inside: !!s && r.left >= br.left - 1 && r.right <= br.right + 1 }; });
     // a write must not close the folders the user opened: count the open rows either side of the first write
     const openRows = () => view.locator('.tbv-row, .tbv-folder').count();
     const rowsBefore = await openRows();
     await writeIn('Speed', '77');
     await sleep(1500); // the page reloads its tree after a write; give that time to finish before counting
     const rowsAfter = await openRows();
-    // the row's own Write button is 24 px square and must show its pencil; the dialog's wider Write button is a different rule
-    const pencil = await rowOf('Speed').getByTitle('Write value').evaluate((b) => { const s = b.querySelector('svg'); const r = s ? s.getBoundingClientRect() : { width: 0, height: 0 }; const br = b.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), btnW: Math.round(br.width), inside: !!s && r.left >= br.left - 1 && r.right <= br.right + 1 }; });
+    if (rowsAfter !== rowsBefore) return pass(false, JSON.stringify({ rowsBefore, rowsAfter, note: 'the write closed folders the person had opened' }));
     await folder('Msgs').click();
     await rowOf('Msgs[0]').waitFor();
     const typeMsg = await rowOf('Msgs[0]').locator('.tbv-type').innerText();
@@ -559,7 +560,8 @@ module.exports = async function ui(C) {
       const head = y && el.matches('.dm-view, .simulation-view') ? el.querySelector('.page-header') : null;
       if (head) {
         el.scrollTop = el.scrollHeight;
-        const held = head.getBoundingClientRect().top - el.getBoundingClientRect().top <= 30;
+        const off = head.getBoundingClientRect().top - el.getBoundingClientRect().top; // negative: the heading has scrolled out of the top
+        const held = off >= -1 && off <= 30;
         el.scrollTop = 0;
         if (held) y = false;
         else out.push(`${el.className.split(' ')[0]} scrolls and its heading goes with it`);

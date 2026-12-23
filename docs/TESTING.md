@@ -78,7 +78,7 @@ check in it.
 | Subscribe and receive simulated values | OPC UA | Subscribe: a client is pushed the values of a simulated tag… | opcua |
 | Write to a simulated tag from an OPC UA client | OPC UA | A write from an OPC UA client to a simulated tag is overwritten at the next tick… | opcua |
 | Simulation engine updates values each tick; a module write re-bases a simulated tag | Background job | Subscribe…; A value written through the module to a simulated tag becomes the baseline… | opcua |
-| Hot reload when the file changes on disk | Background job | Hot reload: changing the device file on disk…; Hot reload, incremental…; Hot reload: a structure with a STRING array member… | opcua |
+| Hot reload when the file changes on disk | Background job | Hot reload: changing the device file on disk…; Hot reload, incremental…; Hot reload: a structure with a STRING array member… (a new structure is built by the full rebuild; the value-only diff of those elements is `IncrementalAddressSpaceUpdaterTest`, JUnit) | opcua |
 | Open Dashboard, Devices, Tags, Simulation from the sidebar | Module page | Sidebar: each of the four views opens… | ui |
 | Collapse and expand the sidebar (button and Ctrl+B) | Module page | Sidebar: collapse and expand | ui |
 | Skip link | Module page | Skip link moves keyboard focus to the main content | ui |
