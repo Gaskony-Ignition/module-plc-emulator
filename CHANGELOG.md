@@ -73,7 +73,9 @@ L5K export over OPC UA with simulated values; it runs no PLC logic) and frozen. 
 ### Fixed (found in review 7)
 - **The module page scrolled inside the gateway.** Its wrapper asked for `height: 100%` of a parent with no fixed height, so a long tag
   list made the gateway's own content area scroll and the heading, device picker and column headings went with it. The page now
-  fills the gateway's content area and the tag list scrolls in its own panel.
+  fills the gateway's content area. What scrolls now: on Tags, the tag list; on Devices and Simulation, the part under the page
+  heading (one scroller each; the heading stays put and nothing scrolls behind it). The Simulation tag list no longer scrolls inside that.
+  The Dashboard fits without scrolling.
 - **A 3-D array's refusal named an element with two indices** (`Cube[0,0]`), which is itself refused. The example now has one index per dimension.
 - **The row Write button had no pencil.** The dialog's Write button rule (wider padding) also applied to the 24 px row button.
 - **Arrays of values inside a structure showed `false` / `0`** in the Tag Browser, a value no node holds. They show a dash, as tag-level arrays do.

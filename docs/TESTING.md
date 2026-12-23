@@ -107,7 +107,7 @@ check in it.
 | Simulation: Enable All, Disable All | Module page | Simulation: Enable All and Disable All… | ui |
 | Simulation: Start/Stop Global, Start/Stop Programs | Module page | Simulation: Start Programs / Start Global… | ui |
 | Simulation: stop one tag | Module page | Simulation: the stop button beside a simulated tag… | ui |
-| Every page and dialog at 1366x640: no page scroll, no stray scroll bars, and the gateway's own content area does not scroll (the heading and column headings stay put; only the tag list and the simulation list scroll, inside their own panels) | Module page | No page scroll and no stray scroll bars at 1366x640… | ui |
+| Every page and dialog at 1366x640: the gateway's own content area never scrolls and no page scrolls sideways. Dashboard fits. Tags: the tag list is the one scroller, with the heading, picker, search, view toggle and column headings fixed above it. Devices and Simulation: the part under the heading is the one scroller (`.view-body`) and the heading sits flush above it, fully visible; Devices' file-version history grows by a row per kept upload, so it cannot always fit. At most one scroller per page and none inside another; dialogs have none || Module page | No page scroll and no stray scroll bars at 1366x640… | ui |
 | Simulation: gateway refusal, unreachable gateway, Retry | Module page | Simulation: when the gateway refuses or cannot be reached… (the unreachable part aborts requests in the browser) | ui |
 
 ### Uncovered
