@@ -16,8 +16,18 @@ module.exports = async function config(C) {
   };
   const rowMenu = async (n, item) => {
     await gotoList();
-    await rowOf(n).locator('button').last().click();
-    await pg.locator('[role=menu] li', { hasText: new RegExp(`^${item}$`) }).click();
+    const seen = [];
+    const note = (r) => { if (/resources\/list/.test(r.url())) seen.push(`${new Date().toISOString().slice(11, 23)} list ${r.status()}`); };
+    pg.on('response', note);
+    try {
+      const buttons = await rowOf(n).locator('button').count();
+      await rowOf(n).locator('button').last().click();
+      seen.push(`${new Date().toISOString().slice(11, 23)} clicked (${buttons} buttons in the row)`);
+      await pg.locator('[role=menu] li', { hasText: new RegExp(`^${item}$`) }).click();
+    } catch (e) {
+      // say what the page looked like instead of only "timeout"
+      throw new Error(`${String(e.message).split('\n')[0]} | row: ${(await rowOf(n).innerText().catch(() => 'gone')).replace(/\n/g, ' / ')} | menus open: ${await pg.locator('[role=menu]').count()} | ${seen.join('; ')}`);
+    } finally { pg.off('response', note); }
   };
   // Disable, Enable and Delete ask "Are you sure?" in a dialog first.
   const confirm = (label) => pg.getByRole('button', { name: label, exact: true }).click();

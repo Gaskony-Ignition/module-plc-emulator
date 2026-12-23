@@ -7,10 +7,18 @@
 //   3. an unsigned module also needs -Dignition.allowunsignedmodules=true (after `--` in the container
 //      arguments), and the next start shows a commissioning screen that asks to trust the unsigned
 //      certificate and accept the licence. commission() clicks through that.
+//
+// PLC_MODL=/absolute/path/LogixPLCEmulator-<version>.modl is the release run: it must name a SIGNED file (an unsigned one is refused;
+// everyday runs use build/*.unsigned.modl). The gateway then starts WITHOUT the unsigned flag. A signed module on 8.3.10 never shows the
+// commissioning page's Trust step, so the acceptance is recorded the way the gateway records it: the file goes in data/var/ignition/modl/
+// and data/modules.json gets an entry keyed by the module id with the SHA-1 of the leaf certificate (and the licence CRC32, if module.xml
+// names a licence). This route has not been run against a real signed build here: see docs/TESTING.md.
+// Nothing here is written to the host by a container: there are no bind mounts, and files are
+// read out of the container with `docker exec cat`, never `docker cp` out of it (which can leave files owned by the container's user).
 const { spawnSync } = require('node:child_process');
 const crypto = require('node:crypto');
+const zlib = require('node:zlib');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 
 const REPO = path.resolve(__dirname, '..', '..');
@@ -29,13 +37,58 @@ const freePort = () => new Promise((resolve, reject) => {
 
 function sh(cmd, args, opts = {}) {
   const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 10 * 60 * 1000, ...opts });
-  if (r.status !== 0 && !opts.allowFail) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status}):\n${r.stdout}${r.stderr}`);
+  // the throwaway gateway password is in the `docker run` arguments; keep it out of any error that gets printed
+  const clean = (t) => String(t).replace(/(GATEWAY_ADMIN_PASSWORD=)\S+/g, '$1***');
+  if (r.status !== 0 && !opts.allowFail) throw new Error(clean(`${cmd} ${args.join(' ')} failed (${r.status}):\n${r.stdout}${r.stderr}`));
   return (r.stdout || '') + (r.stderr || '');
 }
 const docker = (...a) => sh('docker', a);
 // A command inside the container, as the gateway user (or root).
 const exec = (cmd, { root = false, input } = {}) =>
   sh('docker', ['exec', '-i', ...(root ? ['-u', '0'] : []), NAME, 'sh', '-c', cmd], { input: input || '' }).trim();
+
+// The entries of a zip (a .modl is one), read from its central directory, so no unzip tool is needed.
+function zipEntries(file) {
+  const b = fs.readFileSync(file);
+  let e = b.length - 22;
+  while (e >= 0 && b.readUInt32LE(e) !== 0x06054b50) e--;
+  if (e < 0) throw new Error(`${file} is not a zip (.modl) file`);
+  const n = b.readUInt16LE(e + 10);
+  let p = b.readUInt32LE(e + 16);
+  const entries = {};
+  for (let i = 0; i < n; i++) {
+    const method = b.readUInt16LE(p + 10), csize = b.readUInt32LE(p + 20), len = b.readUInt16LE(p + 28), extra = b.readUInt16LE(p + 30), comment = b.readUInt16LE(p + 32), off = b.readUInt32LE(p + 42);
+    const name = b.toString('utf8', p + 46, p + 46 + len);
+    const dataAt = off + 30 + b.readUInt16LE(off + 26) + b.readUInt16LE(off + 28);
+    entries[name] = () => { const raw = b.subarray(dataAt, dataAt + csize); return method === 0 ? raw : zlib.inflateRawSync(raw); };
+    p += 46 + len + extra + comment;
+  }
+  return entries;
+}
+const crc32 = (buf) => { let c, crc = 0xffffffff; for (const x of buf) { c = (crc ^ x) & 0xff; for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1; crc = (crc >>> 8) ^ c; } return (crc ^ 0xffffffff) >>> 0; };
+const openssl = (args, input) => { const r = spawnSync('openssl', args, { input, encoding: null }); if (r.error || r.status !== 0) throw new Error(`openssl ${args.join(' ')} failed: ${r.error || r.stderr}`); return r.stdout; };
+// SHA-1 (hex) of the DER of the first certificate in certificates.p7b, which may be a PEM or DER PKCS7 chain or a bare X.509.
+function leafFingerprint(p7b) {
+  let pem;
+  for (const args of [['pkcs7', '-print_certs'], ['pkcs7', '-inform', 'DER', '-print_certs']]) { try { pem = openssl(args, p7b); if (/BEGIN CERTIFICATE/.test(pem)) break; } catch (_) { pem = null; } }
+  if (!pem || !/BEGIN CERTIFICATE/.test(pem)) { try { pem = openssl(['x509', '-inform', 'DER'], p7b); } catch (_) { pem = null; } }
+  if (!pem) throw new Error('certificates.p7b is neither a PKCS7 chain nor an X.509 certificate that openssl can read');
+  const first = /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/.exec(pem.toString())[0];
+  const der = openssl(['x509', '-outform', 'DER'], first);
+  return crypto.createHash('sha1').update(der).digest('hex');
+}
+// The release file to install: it must be signed. Returns what modules.json needs to accept it.
+function modlToInstall() {
+  const file = process.env.PLC_MODL;
+  if (!file) return { file: findModl(), signed: false };
+  if (!path.isAbsolute(file) || !fs.existsSync(file)) throw new Error(`PLC_MODL must be the absolute path of an existing .modl file, got ${file}`);
+  const z = zipEntries(file);
+  if (!z['certificates.p7b']) throw new Error(`PLC_MODL ${file} is not signed (no certificates.p7b). Unset PLC_MODL to test the unsigned build.`);
+  const entry = { onStartup: 'enabled', certFingerprint: leafFingerprint(z['certificates.p7b']()) };
+  const lic = z['module.xml'] && /<license>\s*([^<\s][^<]*?)\s*<\/license>/.exec(z['module.xml']().toString('utf8'));
+  if (lic) { if (!z[lic[1]]) throw new Error(`module.xml names the licence ${lic[1]} but the file has no such entry`); entry.licenseAgreementHash = crc32(z[lic[1]]()); }
+  return { file, signed: true, entry };
+}
 
 function findModl() {
   const dir = path.join(REPO, 'build');
@@ -77,40 +130,49 @@ async function withGateway(fn) {
   const OPC_PORT = process.env.OPCUA_PORT || await freePort();
   const url = `http://localhost:${HTTP_PORT}`;
   const password = crypto.randomBytes(15).toString('base64url'); // never written to a file or logged
+  const modl = modlToInstall(); // fail before a container exists if the file is wrong
+  // a signed module goes where the gateway keeps modules it has accepted; the unsigned one where the commissioning page finds it
+  const inContainer = modl.signed ? `${HOME}/data/var/ignition/modl/${path.basename(modl.file)}` : `${HOME}/user-lib/modules/LogixPLCEmulator-unsigned.modl`;
   sh('docker', ['rm', '-f', NAME], { allowFail: true });
   docker('run', '-d', '--name', NAME, '-p', `${HTTP_PORT}:8088`, '-p', `${OPC_PORT}:62541`, '-m', '3g',
     '-e', 'ACCEPT_IGNITION_EULA=Y', '-e', 'GATEWAY_ADMIN_USERNAME=admin', '-e', `GATEWAY_ADMIN_PASSWORD=${password}`,
     '-e', 'IGNITION_EDITION=standard', '-e', 'TZ=UTC',
-    IMAGE, '-n', 'logix-e2e', '-m', '2048', '--', '-Dignition.allowunsignedmodules=true');
+    IMAGE, '-n', 'logix-e2e', '-m', '2048', ...(modl.signed ? [] : ['--', '-Dignition.allowunsignedmodules=true']));
   try {
     await until(url, (s) => s.state === 'RUNNING', 'RUNNING after first start');
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'logix-e2e-'));
-    docker('cp', findModl(), `${NAME}:${HOME}/user-lib/modules/LogixPLCEmulator-unsigned.modl`);
-    docker('cp', `${NAME}:${HOME}/data/modules.json`, path.join(tmp, 'modules.json'));
-    const mj = JSON.parse(fs.readFileSync(path.join(tmp, 'modules.json'), 'utf8'));
-    mj[MODULE_ID] = { filename: `${HOME}/user-lib/modules/LogixPLCEmulator-unsigned.modl`, onStartup: 'enabled' };
-    fs.writeFileSync(path.join(tmp, 'modules.json'), JSON.stringify(mj, null, 2));
-    docker('cp', path.join(tmp, 'modules.json'), `${NAME}:${HOME}/data/modules.json`);
+    if (modl.signed) docker('exec', '-u', '0', NAME, 'mkdir', '-p', `${HOME}/data/var/ignition/modl`);
+    docker('cp', modl.file, `${NAME}:${inContainer}`);
+    // edit the two JSON files inside the container (read with cat, write with cat), so nothing is copied out to the host
+    const mj = JSON.parse(exec(`cat ${HOME}/data/modules.json`));
+    mj[MODULE_ID] = modl.signed ? { filename: inContainer, ...modl.entry } : { filename: inContainer, onStartup: 'enabled' };
+    exec(`cat > ${HOME}/data/modules.json`, { input: JSON.stringify(mj, null, 2) });
     // The OPC UA server listens on loopback only and refuses unencrypted channels out of the box; a client
     // outside the container needs it bound to every address and a secured channel offered.
     const sc = `${HOME}/data/config/resources/core/com.inductiveautomation.opcua/server-config/config.json`;
-    docker('cp', `${NAME}:${sc}`, path.join(tmp, 'server.json'));
-    const cfg = JSON.parse(fs.readFileSync(path.join(tmp, 'server.json'), 'utf8'));
+    const cfg = JSON.parse(exec(`cat ${sc}`));
     cfg.endpoint.bindAddresses = ['0.0.0.0'];
     cfg.endpoint.securityPolicies = ['None', 'Basic256Sha256'];
     cfg.endpoint.messageSecurityModes = ['None', 'SignAndEncrypt'];
     cfg.authentication.authenticationProfile = 'default'; // sign OPC UA users in against the gateway's own user source
-    fs.writeFileSync(path.join(tmp, 'server.json'), JSON.stringify(cfg, null, 2));
-    docker('cp', path.join(tmp, 'server.json'), `${NAME}:${sc}`);
-    docker('exec', '-u', '0', NAME, 'chown', '-R', 'ignition:ignition', `${HOME}/user-lib/modules`, `${HOME}/data/modules.json`, `${HOME}/data/config`);
+    exec(`cat > ${sc}`, { input: JSON.stringify(cfg, null, 2) });
+    docker('exec', '-u', '0', NAME, 'chown', '-R', 'ignition:ignition', `${HOME}/user-lib/modules`, `${HOME}/data/var/ignition`, `${HOME}/data/modules.json`, `${HOME}/data/config`);
     docker('restart', NAME);
-    await until(url, (s) => s.details === 'COMMISSIONING', 'commissioning screen for the unsigned module');
-    await commission(url);
-    await until(url, (s) => s.state === 'RUNNING' && !s.details, 'RUNNING with the module');
+    if (modl.signed) {
+      // accepted by modules.json, so there is no Trust step: the gateway must simply come up with the module running
+      await until(url, (s) => s.state === 'RUNNING' && !s.details, 'RUNNING with the signed module');
+      const args = JSON.parse(docker('inspect', NAME, '--format', '{{json .Args}}')).join(' ');
+      if (/allowunsignedmodules/.test(args)) throw new Error('the release run must not pass the unsigned flag');
+      const h = await fetch(`${url}/data/logixemulator/health`).catch(() => null);
+      if (!h || h.status !== 200) throw new Error(`the signed module is not serving /data/logixemulator/health (${h ? h.status : 'no answer'}): quarantined, faulted or not loaded`);
+    } else {
+      await until(url, (s) => s.details === 'COMMISSIONING', 'commissioning screen for the unsigned module');
+      await commission(url);
+      await until(url, (s) => s.state === 'RUNNING' && !s.details, 'RUNNING with the module');
+    }
     if (process.env.KEEP_GATEWAY) console.log(`gateway kept: container ${NAME}, ${url}`);
     return await fn({ url, opcUrl: `opc.tcp://localhost:${OPC_PORT}`, password, exec });
   } finally {
     if (!process.env.KEEP_GATEWAY) sh('docker', ['rm', '-f', NAME], { allowFail: true });
   }
 }
-module.exports = { withGateway, commission, exec, docker, sh, until, status, REPO, NAME, HOME, MODULE_ID };
+module.exports = { _parse: { zipEntries, crc32, leafFingerprint, modlToInstall }, withGateway, commission, exec, docker, sh, until, status, REPO, NAME, HOME, MODULE_ID };

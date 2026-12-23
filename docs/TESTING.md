@@ -10,7 +10,7 @@ Two kinds of test, and only one of them counts as coverage of an action.
 ## Run the real-gateway suite
 
 You need Docker, Node 18+, Java 17 and Gradle (the wrapper is included) to build the module once (`./gradlew build` in the repo
-root leaves `build/LogixPLCEmulator-<version>.unsigned.modl`), and Chromium for Playwright (`npx playwright install chromium`).
+root leaves `build/LogixPLCEmulator-<version>.unsigned.modl`; or a signed file named in `PLC_MODL`), and Chromium for Playwright (`npx playwright install chromium`).
 
 ```bash
 cd test/real
@@ -27,6 +27,32 @@ if any check failed. `ONLY=rest,opcua npm test` runs some phases (`rest`, `opcua
 The ports are random free ones unless `GATEWAY_PORT` and `OPCUA_PORT` are set. Each run names its own container; set `GATEWAY_CONTAINER` to
 choose the name. For development only, `REUSE_GATEWAY_URL`, `REUSE_GATEWAY_PASSWORD` and `GATEWAY_CONTAINER` (the container the gateway runs in, which the harness reads and writes files in), and `REUSE_OPCUA_URL`, run the phases against a
 gateway you already started with the module installed and the OPC UA server opened as `rig.js` does.
+
+### Release run: test a signed `.modl`
+
+```bash
+PLC_MODL=/absolute/path/LogixPLCEmulator-<version>.modl npm test
+```
+
+With `PLC_MODL` set, `rig.js` installs that file instead of `build/*.unsigned.modl`. The file **must be signed** (it holds
+`certificates.p7b`); an unsigned one is refused, so unset `PLC_MODL` to test the unsigned build. The gateway starts **without**
+`-Dignition.allowunsignedmodules=true`. A signed module on 8.3.10 never shows the commissioning page's Trust step, so the rig records the
+acceptance the way the gateway does: it puts the file in `data/var/ignition/modl/` and adds to `data/modules.json`, under the module id,
+`{"filename": …, "onStartup": "enabled", "certFingerprint": <SHA-1 of the leaf certificate in certificates.p7b>}`, plus
+`licenseAgreementHash` (CRC32 of the licence file) when `module.xml` names a `<license>`. It then waits for the gateway to be RUNNING,
+checks that no unsigned flag was passed, and checks the module answers `/data/logixemulator/health`.
+`openssl` must be on the PATH (it reads `certificates.p7b`, a PEM or DER PKCS7 chain or a bare X.509).
+
+**Not proven:** there is no signing key here (and the brief for this repository says not to add one), so the signed route has never
+run against a real signed file. What was checked: the certificate and licence parsing, against a PEM chain, a DER chain and a bare DER certificate
+made with `openssl` (the fingerprint matched `openssl x509 -fingerprint -sha1`; the CRC32 matched its test vector), and the refusal of an unsigned file.
+Whether the gateway accepts the `modules.json` entry is for the first release run to show.
+
+Run it as an ordinary user who can use Docker (a member of the `docker` group). The harness writes nothing to the host from a
+container: there are no bind mounts, and files are read out of the container with `docker exec … cat`, not `docker cp`, so no file
+is created owned by root or by the gateway's user. `npm install` and Playwright's browser download are the only other writers, and they
+run as the caller. Checked by running the whole suite as a non-root user and listing every root-owned file that appeared (none came from the harness).
+That run used the unsigned build: the harness has the same host-side behaviour on both routes.
 
 The suite creates five extra Administrator users and one Operator user on the throwaway gateway: the
 module rate-limits per user and the suite signs each phase in as its own, and the Operator proves the role gate.
@@ -114,7 +140,7 @@ check in it.
 
 | Action | Why it is not covered |
 | ------ | --------------------- |
-| Install the signed `.modl` | There is no signing key here and none is kept in the repository. The suite installs the unsigned build the way the commissioning page allows. |
+| Install the signed `.modl` | There is no signing key here and none is kept in the repository, so the signed route of `PLC_MODL` (see *Release run*) has never been run against a real signed file. By default the suite installs the unsigned build the way the commissioning page allows. |
 | Anything in the Designer or on another gateway version | The suite runs one gateway version (8.3.10) and the module has no Designer scope. |
 | The "Unable to connect… Retrying" banner when the gateway is down for several health checks | The page backs off 10 s, 20 s, 30 s between checks; the check would add a minute for a banner. |
 | Other browsers | Headless Chromium only. |
