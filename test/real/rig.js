@@ -169,7 +169,7 @@ async function reportModule(url, password) {
     const i = text.indexOf('Logix PLC Emulator');
     const row = i < 0 ? '' : text.slice(i, i + 60);
     console.log(`module on ${IMAGE}, Modules page: "${row}"`);
-    if (!/running|active/i.test(row)) throw new Error(`the module is not Running on ${IMAGE}: "${row}"`);
+    if (!/\bACTIVE\b|\bRunning\b/.test(row)) throw new Error(`the module is not Running on ${IMAGE}: "${row}"`);
   } finally { await s.ctx.close(); }
 }
 
@@ -212,7 +212,12 @@ async function withGateway(fn, { wrong = false } = {}) {
       // the other version's file: report whatever the gateway did with it (an unsigned file may still raise the Trust step first)
       await until(url, (s) => s.state === 'RUNNING', 'RUNNING after the wrong file was installed');
       if ((await status(url)).details === 'COMMISSIONING') { await commission(url); await until(url, (s) => s.state === 'RUNNING' && !s.details, 'RUNNING after the Trust step'); }
-      await new Promise((r) => setTimeout(r, 8000));
+      // wait until the gateway has decided: its log refuses the module, or the module answers (which the caller reports as a failure)
+      for (const end = Date.now() + 120000; Date.now() < end; await new Promise((r) => setTimeout(r, 1000))) {
+        if (/Module "Logix PLC Emulator" requires Ignition .* is not compatible/.test(sh('docker', ['logs', NAME], { allowFail: true }))) break;
+        const h = await fetch(`${url}/data/logixemulator/health`).catch(() => null);
+        if (h && h.status === 200) break;
+      }
       return await fn({ url, password, exec, file: modl.file });
     }
     if (modl.signed) {

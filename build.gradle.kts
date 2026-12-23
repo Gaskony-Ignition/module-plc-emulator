@@ -22,8 +22,8 @@ allprojects {
 }
 
 // Two files per release from the same code and jars. The default build is the Ignition 8.3 file; -Ptarget2027 builds
-// the Ignition 2027 file. A gateway refuses a module whose required version is another major, so each refuses the other's file.
-val target2027 = providers.gradleProperty("target2027").isPresent
+// the Ignition 2027 file (-Ptarget2027=false does not). A gateway refuses a module whose required version is another major.
+val target2027 = providers.gradleProperty("target2027").map { it != "false" }.getOrElse(false)
 
 ignitionModule {
     fileName.set("LogixPLCEmulator-${project.version}" + (if (target2027) "-ignition2027" else ""))
