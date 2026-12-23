@@ -134,7 +134,7 @@ module.exports = async function opcua(C) {
     const v = (await K.opc(C, (o) => o.read(K.node(TYP, 'Arr_DINT[2]')))).value;
     return pass(types.Arr_BOOL === 'BOOL[32]' && types.Arr_DINT === 'DINT[4]' && types.Arr_REAL === 'REAL[3]' && types.Arr_2D === 'DINT[2,3]' && msgData.length === 1 && msgData.every((t) => t === 'SINT[82]')
       && rowBool.status === 400 && /\[0\]\.0/.test(rowBool.json.error) && row2d.status === 400 && /\[0,0\]/.test(row2d.json.error) && /OPC UA Quick Client/.test(row2d.json.error)
-      && logixBit.status === 200 && packedBit.status === 200 && el2d.status === 200 && bits[0].value === true && bits[1].value === true && bits[2].value === 8 && row.status === 400 && /is an array\. Write one element by its own path/.test(row.json.error) && el.status === 200 && v === 9,
+      && logixBit.status === 200 && packedBit.status === 200 && el2d.status === 200 && bits[0].value === true && bits[1].value === true && bits[2].value === 8 && row.status === 400 && /is an array \(DINT\[4\]\).*Write one element, for example 'Controller:Global\/Arr_DINT\[0\]'/.test(row.json.error) && el.status === 200 && v === 9,
       JSON.stringify({ types, row: row.json, rowBool: rowBool.json, row2d: row2d.json, logixBit, packedBit, el2d, bits, el: el.status, v }));
   });
 
