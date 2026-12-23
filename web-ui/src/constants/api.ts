@@ -17,5 +17,4 @@ export const API = {
   DEVICE_VERSIONS_REVERT: (name: string) => `${BASE}/device/${encodeURIComponent(name)}/versions/revert`,
   UPLOAD: `${BASE}/upload`,
   SYSTEM_STATS: `${BASE}/system/stats`,
-  SYSTEM_LOGS: (limit = 100) => `${BASE}/system/logs?limit=${limit}`,
 }

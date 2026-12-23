@@ -497,7 +497,7 @@ public class AddressSpaceBuilder {
 
     /**
      * Browse-name subscript for an array element, e.g. {@code [0]} or {@code [1,3]} - this is also
-     * the exact bracket form {@code L5XParser} uses as the {@code element_values} key (the L5X
+     * the exact bracket form the former L5X parser uses as the {@code element_values} key (the L5X
      * decorated {@code Index} attribute is already comma-separated with no spaces), so it doubles
      * as the lookup key for {@link #arrayElementValue}. Package-private so
      * {@code IncrementalAddressSpaceUpdater} builds the identical key for its hot-reload diff
@@ -516,7 +516,7 @@ public class AddressSpaceBuilder {
 
     /**
      * Looks up a single array element's decoded initial value (FIX-15) in {@code arrayTag}'s
-     * {@code element_values} object (populated by {@code L5XParser.extractArrayElementValues},
+     * {@code element_values} object (populated by the former L5X parser,
      * keyed by the exact L5X {@code Index} bracket string - see {@link #bracket}).
      *
      * @param arrayTag the parsed array tag/member JSON

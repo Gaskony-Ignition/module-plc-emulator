@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import {
-  LayoutDashboard, HardDrive, Tag, Activity, Zap,
-  ChevronLeft, ChevronRight, ExternalLink
+  LayoutDashboard, HardDrive, Tag, Zap,
+  ChevronLeft, ChevronRight
 } from 'lucide-react'
 import './Sidebar.css'
 
@@ -24,7 +24,6 @@ const navItems: NavItem[] = [
   { id: 'devices', label: 'Devices', icon: HardDrive, enabled: true },
   { id: 'tags', label: 'Tags', icon: Tag, enabled: true },
   { id: 'simulation', label: 'Simulation', icon: Zap, enabled: true, beta: true },
-  { id: 'diagnostics', label: 'Diagnostics', icon: Activity, enabled: true },
 ]
 
 const STORAGE_KEY = 'logix-sidebar-collapsed'
@@ -103,16 +102,6 @@ function Sidebar({ activeView, onNavigate, moduleVersion }: SidebarProps) {
           <span className="nav-sidebar-version-text">v{moduleVersion}</span>
         </div>
       )}
-
-      <button
-        className="nav-sidebar-dedicated-btn"
-        onClick={() => window.open('/res/logixemulator/standalone.html', '_blank')}
-        title="Open dedicated full-page view"
-        aria-label="Open dedicated full-page view"
-      >
-        <ExternalLink size={14} />
-        <span className="nav-sidebar-dedicated-label">Dedicated Page</span>
-      </button>
 
       <button
         className="nav-sidebar-toggle"

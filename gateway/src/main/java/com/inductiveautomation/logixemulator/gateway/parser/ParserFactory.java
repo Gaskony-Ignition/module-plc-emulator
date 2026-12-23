@@ -14,14 +14,8 @@ public class ParserFactory {
     private static final Logger logger = LoggerFactory.getLogger(ParserFactory.class);
 
     /**
-     * Registered parsers.
-     *
-     * <p>{@code L5XParser} is deliberately NOT registered (maintainer decision 27/07/2026 —
-     * L5K is the only supported Rockwell format). Leaving it out means there is no route
-     * from a filename to the L5X parser anywhere in the running module, so {@code .l5x}
-     * cannot be reached even if a file slips past {@code FileValidator} or
-     * {@code FilePreparation}. The class itself is retained for the test contracts
-     * described in its javadoc, and those tests instantiate it directly.</p>
+     * Registered parsers. L5K is the only Rockwell format; an {@code .l5x} has no parser
+     * and {@code FileValidator} rejects it with guidance to re-export as L5K.
      */
     private static final List<PLCParser> AVAILABLE_PARSERS = List.of(
         new L5KParser(),      // L5K parser FIRST for .l5k files

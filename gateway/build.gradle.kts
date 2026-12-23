@@ -39,9 +39,6 @@ dependencies {
     // Gson copies from two classloaders ever meet. See 28-30/07/2026 dependency audit.
     modlImplementation(libs.gson)
 
-    // SQLite JDBC - for reading gateway logs from system_logs.idb
-    modlImplementation(libs.sqlite.jdbc)
-
     // Testing dependencies
     testImplementation(libs.junit.jupiter.api)
     testImplementation(libs.junit.jupiter.params)

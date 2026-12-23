@@ -25,7 +25,7 @@ import jakarta.servlet.http.HttpServletResponse;
  *   <li>{@link DeviceController}    — upload, list, status, delete</li>
  *   <li>{@link TagController}       — tags, children, live values</li>
  *   <li>{@link SimulationController}— write, toggle, bulk simulation</li>
- *   <li>{@link SystemController}    — health, stats, logs, auth</li>
+ *   <li>{@link SystemController}    — health, stats, auth</li>
  *   <li>{@link VersionController}   — file version list, revert</li>
  * </ul>
  */
@@ -52,7 +52,7 @@ public class FileUploadRoutes {
         this.deviceController     = new DeviceController(deviceManager, registry, rateLimiter, writeRateLimiter);
         this.tagController        = new TagController(deviceManager, readRateLimiter);
         this.simulationController = new SimulationController(deviceManager, writeRateLimiter);
-        this.systemController     = new SystemController(context, registry, readRateLimiter);
+        this.systemController     = new SystemController(registry);
         this.versionController    = new VersionController(deviceManager, readRateLimiter, writeRateLimiter);
     }
 
@@ -81,7 +81,6 @@ public class FileUploadRoutes {
 
         // System routes
         mountRoute(Routes.SYSTEM_STATS, systemController::handleSystemStats, null);
-        mountRoute(Routes.SYSTEM_LOGS,  systemController::handleSystemLogs,  null);
 
         // Public routes — no authentication required
         mountPublicRoute(Routes.HEALTH,      systemController::handleHealthCheck);

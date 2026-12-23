@@ -7,12 +7,10 @@ import StatusBar from "./components/StatusBar";
 import DashboardView from "./components/DashboardView";
 import DeviceManagerView from "./components/DeviceManagerView";
 import TagBrowserView from "./components/TagBrowserView";
-import DiagnosticsView from "./components/DiagnosticsView";
 import SimulationView from "./components/SimulationView";
 import ErrorBoundary from "./components/ErrorBoundary";
 import "./App.scss";
 
-const IS_DEDICATED_MODE = window.location.pathname.includes("standalone");
 const MODULE_VERSION = "11.1.9";
 
 type ConnectionStatus = "connecting" | "connected" | "disconnected" | "auth_required";
@@ -91,8 +89,6 @@ const App: React.FC = () => {
         return <DeviceManagerView />;
       case 'tags':
         return <TagBrowserView />;
-      case 'diagnostics':
-        return <DiagnosticsView />;
       case 'simulation':
         return <SimulationView />;
       default:
@@ -107,12 +103,6 @@ const App: React.FC = () => {
         {status === "disconnected" && (
           <div className="connection-banner" role="status" aria-live="polite">
             Unable to connect to Logix PLC Emulator gateway. Retrying...
-          </div>
-        )}
-        {IS_DEDICATED_MODE && (
-          <div className="dedicated-header">
-            <Cpu size={16} />
-            <span>Logix PLC Emulator</span>
           </div>
         )}
         <div className="app-outer-layout">

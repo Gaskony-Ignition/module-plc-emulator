@@ -133,11 +133,6 @@ function DashboardView({ onNavigate }: DashboardViewProps) {
             Browse Tags
             <ArrowRight size={14} />
           </button>
-          <button className="dashboard-quick-action-btn" onClick={() => onNavigate('diagnostics')}>
-            <Activity size={16} />
-            Diagnostics
-            <ArrowRight size={14} />
-          </button>
         </div>
       </div>
     </div>

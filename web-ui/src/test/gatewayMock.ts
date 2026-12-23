@@ -161,34 +161,6 @@ export const systemStatsPayload = {
   deviceCount: 2,
 }
 
-/** SystemController.handleSystemLogs */
-export const systemLogsPayload = {
-  success: true,
-  entries: [
-    {
-      id: '5001',
-      timestamp: '2026-11-25 08:00:00',
-      epochMs: 1764057600000,
-      level: 'INFO',
-      source: 'LogixEmulatorDevice',
-      logger: 'com.inductiveautomation.logixemulator.gateway.device.LogixEmulatorDevice',
-      message: 'Device Line1_PLC loaded 120 tags',
-    },
-    {
-      id: '5002',
-      timestamp: '2026-11-25 08:00:02',
-      epochMs: 1764057602000,
-      level: 'ERROR',
-      source: 'JsonPLCParser',
-      logger: 'com.inductiveautomation.logixemulator.gateway.parser.JsonPLCParser',
-      message: 'Failed to parse Packaging.json',
-    },
-  ],
-  count: 2,
-  lastEventId: 5002,
-  hasMore: false,
-}
-
 /** VersionController.handleListVersions */
 export const versionsPayload = {
   success: true,
@@ -213,6 +185,5 @@ export function defaultRoutes(): Record<string, RouteValue> {
     '/device/Line1_PLC/tags/simulated': simulatedTagsPayload,
     '/device/Line1_PLC/versions': versionsPayload,
     '/system/stats': systemStatsPayload,
-    '/system/logs': systemLogsPayload,
   }
 }

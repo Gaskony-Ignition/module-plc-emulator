@@ -193,43 +193,6 @@
   width: 0;
 }
 
-/* Dedicated page button */
-.app-wrapper .nav-sidebar-dedicated-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--spacing-xs);
-  padding: 6px 12px;
-  margin: 0 4px;
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  font-family: var(--font-sans);
-  font-size: 11px;
-  white-space: nowrap;
-  overflow: hidden;
-  transition: background var(--transition-fast), color var(--transition-fast);
-  border-radius: var(--radius-sm);
-}
-
-.app-wrapper .nav-sidebar-dedicated-btn:hover {
-  background: var(--bg-active);
-  color: var(--text-primary);
-}
-
-.app-wrapper .nav-sidebar-dedicated-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  opacity: 1;
-  transition: opacity var(--transition-fast);
-}
-
-.app-wrapper .nav-sidebar.collapsed .nav-sidebar-dedicated-label {
-  opacity: 0;
-  width: 0;
-}
-
 /* Toggle button at bottom */
 .app-wrapper .nav-sidebar-toggle {
   display: flex;

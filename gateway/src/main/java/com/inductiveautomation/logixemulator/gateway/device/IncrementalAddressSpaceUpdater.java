@@ -309,7 +309,7 @@ public class IncrementalAddressSpaceUpdater {
                     collectMembers(out, elemId, source);
                 } else {
                     // FIX-15: key each element to its own decoded value (source.element_values,
-                    // populated by L5XParser for a top-level array) when present, so a
+                    // populated by the former L5X parser for a top-level array) when present, so a
                     // value-only change to a SINGLE element produces a diff - previously every
                     // element shared the same array-tag object (which never carried a per-element
                     // value at all), so compare() could never see an array-element change.
