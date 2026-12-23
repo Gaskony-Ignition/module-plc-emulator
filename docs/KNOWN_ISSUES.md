@@ -62,6 +62,11 @@ writing 11.2.0; the rest are design records carried over from earlier versions.
 - **Overlapping uploads or reverts to one device are not serialised,** so do not issue them
   at the same time.
 
+- **The page layout depends on the gateway's shell.** `App.scss` sizes the `div` the gateway puts around the module page
+  (`div:has(> .app-wrapper)`) so the page takes exactly the content area. That is correct for the 8.3.10 shell, where that `div`
+  sits in a flex column. A gateway version that lays the shell out differently could make the gateway's own content area
+  scroll again, taking the page heading with it. Only 8.3.10 has been checked.
+
 ## Limits of the test suite
 
 The suite in `test/real` was run on Ignition 8.3.10 with headless Chromium only. Not covered:

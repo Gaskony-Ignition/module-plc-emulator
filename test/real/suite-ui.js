@@ -403,8 +403,11 @@ module.exports = async function ui(C) {
     // a write must not close the folders the user opened: count the open rows either side of the first write
     const openRows = () => view.locator('.tbv-row, .tbv-folder').count();
     const rowsBefore = await openRows();
+    const isLive = (r) => /\/tags\/live/.test(r.url()) && r.request().method() === 'GET';
+    const liveAfterWrite = pg.waitForResponse(isLive, { timeout: 15000 });
     await writeIn('Speed', '77');
-    await sleep(1500); // the page reloads its tree after a write; give that time to finish before counting
+    await liveAfterWrite; // the page's own read of the current values is the last thing it does after a write
+    await pg.waitForLoadState('networkidle'); // ...and a reload of the tree (the fault this guards against) would be a request after it
     const rowsAfter = await openRows();
     if (rowsAfter !== rowsBefore) return pass(false, JSON.stringify({ rowsBefore, rowsAfter, note: 'the write closed folders the person had opened' }));
     await folder('Msgs').click();
@@ -425,7 +428,11 @@ module.exports = async function ui(C) {
     // arrays of values inside a structure: no node holds the whole array, so their rows show a dash, never a made-up false / 0
     await folder('Grid').click();
     await rowOf('Flags').waitFor();
-    await sleep(2500); // past one live refresh, which must not put a value back
+    // the page's own live poll writes values into the cells; it must not put a value on an array row
+    await view.getByTitle('Enable live updates').click();
+    await pg.waitForResponse(isLive, { timeout: 15000 });
+    await pg.waitForResponse(isLive, { timeout: 15000 }); // one more, so the first one has been applied to the cells
+    await view.getByTitle('Disable live updates').click();
     const gridCells = { flags: await rowOf('Flags').locator('.tbv-value').innerText(), mat: await rowOf('Mat').locator('.tbv-value').innerText(), flagsType: await rowOf('Flags').locator('.tbv-type').innerText(), matType: await rowOf('Mat').locator('.tbv-type').innerText() };
     const inner = await K.opc(C, async (o) => ({ count: await o.read(K.node('ArrDev', 'Holder.Subs[1].Count')), name: await o.read(K.node('ArrDev', 'Holder.Names[1]')) }));
     const r = await K.opc(C, async (o) => ({ speed: await o.read(K.node('ArrDev', 'Pumps[1].Speed')), msg: await o.read(K.node('ArrDev', 'Msgs[0]')), len: await o.read(K.node('ArrDev', 'Msgs[0].LEN')), lab: await o.read(K.node('ArrDev', 'Rack.Labels[1]')) }));
@@ -553,21 +560,30 @@ module.exports = async function ui(C) {
       }
     }
     const roots = [...document.querySelectorAll('.app-wrapper, [role=dialog]')];
+    // Each view has at most one scroller, named here, and no scroller sits inside another. Anything else that scrolls is a stray.
+    const NAMED = ['view-body', 'tbv-tree-body'];
+    const scrollers = [];
     for (const r of roots) for (const el of [r, ...r.querySelectorAll('*')]) {
       const cs = getComputedStyle(el);
-      let y = /(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1;
-      // A long Devices or Simulation page may scroll inside its own panel, but only with its heading held at the top.
-      const head = y && el.matches('.dm-view, .simulation-view') ? el.querySelector('.page-header') : null;
-      if (head) {
-        el.scrollTop = el.scrollHeight;
-        const off = head.getBoundingClientRect().top - el.getBoundingClientRect().top; // negative: the heading has scrolled out of the top
-        const held = off >= -1 && off <= 30;
-        el.scrollTop = 0;
-        if (held) y = false;
-        else out.push(`${el.className.split(' ')[0]} scrolls and its heading goes with it`);
-      }
+      const y = /(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1;
       const x = /(auto|scroll)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1;
-      if (y || x) out.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} scrolls ${y ? 'vertically' : 'sideways'} (${el.scrollHeight}x${el.scrollWidth} in ${el.clientHeight}x${el.clientWidth})`);
+      const name = String(el.className).split(' ')[0];
+      if (x) out.push(`${el.tagName.toLowerCase()}.${name} scrolls sideways (${el.scrollWidth} in ${el.clientWidth})`);
+      if (!y) continue;
+      if (!r.matches('.app-wrapper') || !NAMED.includes(name)) out.push(`${el.tagName.toLowerCase()}.${name} scrolls vertically (${el.scrollHeight} in ${el.clientHeight}) and is not a named scroller`);
+      else if (!scrollers.includes(el)) scrollers.push(el);
+    }
+    if (scrollers.length > 1) out.push(`${scrollers.length} scrollers in one view: ${scrollers.map((e) => e.className.split(' ')[0]).join(', ')}`);
+    for (const a of scrollers) for (const b of scrollers) if (a !== b && a.contains(b)) out.push(`scroller ${b.className.split(' ')[0]} is inside scroller ${a.className.split(' ')[0]}`);
+    // Where a view scrolls, its heading is outside the scroller: flush at the view's padding and fully visible with the content at the bottom.
+    for (const v of document.querySelectorAll('.app-wrapper .dm-view, .app-wrapper .simulation-view')) {
+      const body = v.querySelector(':scope > .view-body');
+      const head = v.querySelector(':scope > .page-header');
+      if (!body || !head) { out.push(`${v.className.split(' ')[0]} has no heading outside its .view-body`); continue; }
+      body.scrollTop = body.scrollHeight;
+      const hr = head.getBoundingClientRect(); const vr = v.getBoundingClientRect(); const br = body.getBoundingClientRect();
+      if (Math.abs(hr.top - (vr.top + 24)) > 1 || hr.bottom > br.top + 1 || hr.top < 0) out.push(`${v.className.split(' ')[0]} heading is not flush and fully visible (top ${Math.round(hr.top - vr.top)} in the view, 24 expected)`);
+      body.scrollTop = 0;
     }
     // Content cut off by overflow hidden or clip has no scroll bar, so every such element is compared with its content.
     // Allowed: one-line text that is meant to end in an ellipsis, and the collapsed sidebar's zero-width labels.
@@ -586,8 +602,8 @@ module.exports = async function ui(C) {
 
   await check('No page scroll and no stray scroll bars at 1366x640 on any page or dialog', async () => {
     const found = {};
-    // a list of tags is meant to scroll inside its own panel; nothing else may
-    const look = async (where) => { found[where] = (await scrollProblems()).filter((x) => !/^div\.tbv-tree-body scrolls vertically/.test(x)); };
+    // each view has one named scroller at most (the tag list, or the part of Devices / Simulation under the heading)
+    const look = async (where) => { found[where] = await scrollProblems(); };
     await goto('Dashboard'); await view.getByRole('heading', { name: 'Dashboard' }).waitFor(); await look('Dashboard');
     await pickDevice('UiDev'); await look('Devices');
     await view.getByRole('button', { name: 'Delete PLC File' }).click(); await pg.getByRole('dialog').waitFor(); await look('Devices: delete dialog');
@@ -610,10 +626,11 @@ module.exports = async function ui(C) {
     // with every tag simulating the list is long on purpose: it is the one bounded, scrolling list, and nothing else scrolls
     await card('UiDev').getByRole('button', { name: 'Enable All' }).click(); await card('UiDev').getByText(/9 tags simulating/).waitFor();
     const longList = await scrollProblems();
+    const longScrolls = await pg.evaluate(() => { const b = document.querySelector('.simulation-view > .view-body'); return !!b && b.scrollHeight > b.clientHeight + 1; }); // the long list really is the one scroller
     await K.post(admin, '/device/UiDev/simulation/all', { enabled: false });
     const bad = Object.entries(found).filter(([, v]) => v.length);
-    const onlyList = longList.length === 1 && /^div\.sim-tag-list-body scrolls vertically/.test(longList[0]);
-    return pass(bad.length === 0 && onlyList, JSON.stringify({ bad: Object.fromEntries(bad), longList }));
+    const onlyList = longList.length === 0 && longScrolls;
+    return pass(bad.length === 0 && onlyList, JSON.stringify({ bad: Object.fromEntries(bad), longList, longScrolls }));
   });
 
   await K.dropDevice(admin, 'ArrDev');

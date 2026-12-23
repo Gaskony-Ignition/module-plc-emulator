@@ -172,6 +172,7 @@ function SimulationView() {
         </button>
       </PageHeader>
 
+      <div className="view-body">
       {/* Stat cards */}
       <div className="sim-stat-grid">
         <div className="sim-stat-card">
@@ -358,6 +359,7 @@ function SimulationView() {
             )
           })
         )}
+      </div>
       </div>
     </div>
   )

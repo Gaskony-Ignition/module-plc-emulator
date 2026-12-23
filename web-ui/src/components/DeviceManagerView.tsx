@@ -220,6 +220,7 @@ function DeviceManagerView() {
         </button>
       </PageHeader>
 
+      <div className="view-body">
       {/* Toolbar */}
       <div className="dm-card" style={{ marginBottom: 16 }}>
         <div className="dm-toolbar">
@@ -480,6 +481,7 @@ function DeviceManagerView() {
         </p>
         {deleteError && <div className="dm-upload-error" role="alert">{deleteError}</div>}
       </Modal>
+      </div>
     </div>
   )
 }

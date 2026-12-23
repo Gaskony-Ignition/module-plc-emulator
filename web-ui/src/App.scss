@@ -126,7 +126,10 @@
 }
 
 /* The gateway's wrapper around the module page is a content-sized flex column; let it take the height of the gateway's content
-   area (and no more) so .app-wrapper is bounded and each view scrolls inside its own panel. */
+   area (and no more) so .app-wrapper is bounded and each view scrolls inside its own panel.
+   This reaches outside the module's own markup: it relies on the 8.3.10 gateway shell putting the page in a flex column
+   (main > div > .app-wrapper). On a shell laid out differently the rule does nothing and the gateway's own content area
+   scrolls again (see docs/KNOWN_ISSUES.md); test/real checks the ancestors of .app-wrapper so a new gateway version shows up. */
 div:has(> .app-wrapper) {
   flex: 1 1 0;
   min-height: 0;

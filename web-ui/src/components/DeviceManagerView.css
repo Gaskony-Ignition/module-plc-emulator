@@ -8,19 +8,18 @@
   flex-direction: column;
   width: 100%;
   height: 100%;
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: hidden; /* the heading is outside the one scroller, .view-body */
   padding: 24px;
   box-sizing: border-box;
   background: var(--bg-primary);
 }
 
-/* A long page scrolls inside this panel with its heading held at the top (the page's own scroll would take the heading away). */
-.app-wrapper .dm-view > .page-header {
-  position: sticky;
-  top: 0;
-  z-index: var(--z-dropdown);
-  background: var(--header-gradient), var(--bg-primary);
+/* Everything under the heading: the view's one scroller. Nothing scrolls behind the heading because the heading is not in it. */
+.app-wrapper .dm-view > .view-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 /* Header — gradient card matching other views */
@@ -455,19 +454,19 @@
 }
 
 /* Scrollbar */
-.app-wrapper .dm-view::-webkit-scrollbar {
+.app-wrapper .dm-view > .view-body::-webkit-scrollbar {
   width: 8px;
 }
 
-.app-wrapper .dm-view::-webkit-scrollbar-track {
+.app-wrapper .dm-view > .view-body::-webkit-scrollbar-track {
   background: var(--bg-primary);
 }
 
-.app-wrapper .dm-view::-webkit-scrollbar-thumb {
+.app-wrapper .dm-view > .view-body::-webkit-scrollbar-thumb {
   background: var(--border-light);
   border-radius: var(--radius-sm);
 }
 
-.app-wrapper .dm-view::-webkit-scrollbar-thumb:hover {
+.app-wrapper .dm-view > .view-body::-webkit-scrollbar-thumb:hover {
   background: var(--border-hover);
 }
