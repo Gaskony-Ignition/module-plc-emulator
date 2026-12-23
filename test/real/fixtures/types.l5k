@@ -3,6 +3,17 @@
 IE_VER := 2.11;
 
 CONTROLLER TypesCtl (ProcessorType := "1756-L83E")
+	DATATYPE InnerType (FamilyType := NoFamily)
+		DINT Count;
+		REAL Gain;
+	END_DATATYPE
+
+	DATATYPE HolderType (FamilyType := NoFamily)
+		DINT Id;
+		InnerType Subs[2];
+		STRING Names[2];
+	END_DATATYPE
+
 	DATATYPE RackType (FamilyType := NoFamily)
 		DINT Id;
 		STRING Labels[2];
@@ -37,6 +48,8 @@ CONTROLLER TypesCtl (ProcessorType := "1756-L83E")
 		Pumps : PumpType[3];
 		Pumps100 : PumpType[100];
 		Rack : RackType;
+		Holder : HolderType;
+		ManyS : STRING[12];
 	END_TAG
 
 END_CONTROLLER

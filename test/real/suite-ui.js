@@ -407,8 +407,16 @@ module.exports = async function ui(C) {
     await folder('Labels').click();
     await rowOf('Labels[1]').waitFor();
     await writeIn('Labels[1]', 'inner');
+    // an array of structures that is a member of a structure, and a STRING array member
+    await folder('Holder').click();
+    await folder('Subs').click();
+    await folder('Subs[1]').click();
+    await writeIn('Count', '12');
+    await folder('Names').click();
+    await writeIn('Names[1]', 'nm');
+    const inner = await K.opc(C, async (o) => ({ count: await o.read(K.node('ArrDev', 'Holder.Subs[1].Count')), name: await o.read(K.node('ArrDev', 'Holder.Names[1]')) }));
     const r = await K.opc(C, async (o) => ({ speed: await o.read(K.node('ArrDev', 'Pumps[1].Speed')), msg: await o.read(K.node('ArrDev', 'Msgs[0]')), len: await o.read(K.node('ArrDev', 'Msgs[0].LEN')), lab: await o.read(K.node('ArrDev', 'Rack.Labels[1]')) }));
-    return pass(typePumps === 'PumpType[3]' && typeMsg === 'STRING' && r.speed.value === 77 && r.msg.value === 'page text' && r.len.value === 9 && r.lab.value === 'inner',
+    return pass(typePumps === 'PumpType[3]' && typeMsg === 'STRING' && r.speed.value === 77 && r.msg.value === 'page text' && r.len.value === 9 && r.lab.value === 'inner' && inner.count.value === 12 && inner.name.value === 'nm',
       JSON.stringify({ typePumps, typeMsg, r: { speed: r.speed.value, msg: r.msg.value, len: r.len.value, lab: r.lab.value } }));
   });
 

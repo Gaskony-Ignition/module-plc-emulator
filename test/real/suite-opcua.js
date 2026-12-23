@@ -168,6 +168,29 @@ module.exports = async function opcua(C) {
       && w.status === 200 && r.s.value === 'ok' && r.len.value === 2 && r.d0.value === 111 && whole.status === 400, JSON.stringify({ rack, labels, w: w.status, r, whole: whole.json }));
   });
 
+  await check('Every row the tree lists under a UDT with member arrays is a real node: a write through each leaf lands and reads back over OPC UA; elements list in numeric order; a bad inner index says out of range', async () => {
+    const kids = async (p) => (await K.get(admin, `/device/${TYP}/tags/children?path=${encodeURIComponent(p)}&offset=0&limit=500`)).json.tags;
+    const leaves = [];
+    const crawl = async (p) => { for (const t of await kids(p)) { if (t.isFolder) await crawl(t.path); else leaves.push(t); } };
+    await crawl('Controller:Global/Holder');
+    const failed = [];
+    const read = [];
+    for (const t of leaves) {
+      const value = t.data_type === 'DINT' ? '5' : t.data_type === 'REAL' ? '1.5' : 'ab';
+      const w = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: t.path, value });
+      if (w.status !== 200) failed.push([t.path, w.status, w.json.error]);
+      const id = t.path.replace('Controller:Global/', '').replace(/\//g, '.');
+      read.push([id, (await K.opc(C, (o) => o.read(K.node(TYP, id)))).value, value]);
+    }
+    const wrongValue = read.filter(([, got, want]) => String(got) !== (want === '1.5' ? '1.5' : want));
+    const order = (await kids('Controller:Global/ManyS')).map((t) => t.name);
+    const wantOrder = Array.from({ length: 12 }, (_, i) => `ManyS[${i}]`);
+    const deep = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Holder/Subs[2]/Count', value: '1' });
+    return pass(leaves.length === 7 && failed.length === 0 && wrongValue.length === 0 && JSON.stringify(order) === JSON.stringify(wantOrder)
+      && deep.status === 400 && /Index out of range.*Holder\/Subs.*Subs\[0\.\.1\]/.test(deep.json.error),
+    JSON.stringify({ leaves: leaves.map((l) => l.path), failed, wrongValue, order, deep: deep.json }));
+  });
+
   await K.dropDevice(admin, TYP);
 
   // ── read-only access, simulation ticks and subscriptions ───────────────────────────────────────────────

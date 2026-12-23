@@ -92,7 +92,7 @@ public class TagTreeBuilder {
                     if (aFolder != bFolder) {
                         return aFolder ? -1 : 1;
                     }
-                    return a.optString("name", "").compareToIgnoreCase(b.optString("name", ""));
+                    return natural(a.optString("name", ""), b.optString("name", ""));
                 } catch (Exception e) {
                     return 0;
                 }
@@ -181,6 +181,40 @@ public class TagTreeBuilder {
         addLeafNode(parentPath, tagName, dataType,
             tag.has("initial_value") ? tag.get("initial_value").toString() : "", tagPath);
         stats.totalTags++;
+    }
+
+    /** Case-insensitive order in which a run of digits compares as a number: Big[2] before Big[10]. */
+    static int natural(String a, String b) {
+        int i = 0;
+        int j = 0;
+        while (i < a.length() && j < b.length()) {
+            char x = a.charAt(i);
+            char y = b.charAt(j);
+            if (Character.isDigit(x) && Character.isDigit(y)) {
+                int si = i;
+                int sj = j;
+                while (i < a.length() && Character.isDigit(a.charAt(i))) {
+                    i++;
+                }
+                while (j < b.length() && Character.isDigit(b.charAt(j))) {
+                    j++;
+                }
+                java.math.BigInteger na = new java.math.BigInteger(a.substring(si, i));
+                java.math.BigInteger nb = new java.math.BigInteger(b.substring(sj, j));
+                int c = na.compareTo(nb);
+                if (c != 0) {
+                    return c;
+                }
+            } else {
+                int c = Character.compare(Character.toLowerCase(x), Character.toLowerCase(y));
+                if (c != 0) {
+                    return c;
+                }
+                i++;
+                j++;
+            }
+        }
+        return Integer.compare(a.length() - i, b.length() - j);
     }
 
     /** True when the row at {@code path} is a folder (it has rows beneath it). */
@@ -295,7 +329,7 @@ public class TagTreeBuilder {
         allTags.removeIf(t -> !matchesSearch(t, search));
 
         // Sort alphabetically by path
-        allTags.sort((a, b) -> a.optString("path", "").compareToIgnoreCase(b.optString("path", "")));
+        allTags.sort((a, b) -> natural(a.optString("path", ""), b.optString("path", "")));
 
         // Apply pagination
         int end = Math.min(offset + limit, allTags.size());

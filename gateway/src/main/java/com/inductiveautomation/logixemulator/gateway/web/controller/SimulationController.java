@@ -119,6 +119,8 @@ public class SimulationController {
             tree = (TagTreeBuilder) cached[1];
         } else {
             tree = new TagTreeBuilder(data);
+            // forget the trees of devices that have been deleted, so the cache cannot grow without end
+            treeCache.keySet().removeIf(n -> deviceManager.findDeviceByName(n).isEmpty());
             treeCache.put(device.getName(), new Object[] {data, tree});
         }
         return tree.dataTypeOf(path);
@@ -129,35 +131,44 @@ public class SimulationController {
      * end), the sentence saying what the valid range is; otherwise null.
      */
     private String elementProblem(LogixEmulatorDevice device, String tagPath) throws JSONException {
-        int open = tagPath.indexOf('[');
-        int close = tagPath.indexOf(']', open + 1);
-        if (open < 0 || close < 0) {
-            return null;
-        }
-        String base = tagPath.substring(0, open);
-        String shown = typeShown(device, base);
-        if (shown == null || !shown.endsWith("]")) {
-            return null;
-        }
-        String[] dims = shown.substring(shown.indexOf('[') + 1, shown.length() - 1).split(",");
-        String[] given = tagPath.substring(open + 1, close).split(",");
-        StringBuilder valid = new StringBuilder();
-        for (int i = 0; i < dims.length; i++) {
-            valid.append(i == 0 ? "" : ",").append("0..").append(Integer.parseInt(dims[i].trim()) - 1);
-        }
-        if (given.length != dims.length) {
-            return "'" + base + "' is an array " + shown + ", so an element needs " + dims.length + " index(es): "
-                + base + "[" + valid + "].";
-        }
-        for (int i = 0; i < dims.length; i++) {
-            int idx;
-            try {
-                idx = Integer.parseInt(given[i].trim());
-            } catch (NumberFormatException e) {
-                return null;
+        // every bracketed segment is an array reference, at any depth: Pump[1]/Names[2]
+        StringBuilder walked = new StringBuilder();
+        for (String segment : tagPath.split("/")) {
+            if (walked.length() > 0) {
+                walked.append('/');
             }
-            if (idx < 0 || idx >= Integer.parseInt(dims[i].trim())) {
-                return "Index out of range: '" + base + "' is " + shown + ", so the valid elements are " + base + "[" + valid + "].";
+            int open = segment.indexOf('[');
+            int close = segment.indexOf(']', open + 1);
+            if (open < 0 || close < 0) {
+                walked.append(segment);
+                continue;
+            }
+            String base = walked + segment.substring(0, open);
+            walked.append(segment);
+            String shown = typeShown(device, base);
+            if (shown == null || !shown.endsWith("]")) {
+                continue;
+            }
+            String[] dims = shown.substring(shown.indexOf('[') + 1, shown.length() - 1).split(",");
+            String[] given = segment.substring(open + 1, close).split(",");
+            StringBuilder valid = new StringBuilder();
+            for (int i = 0; i < dims.length; i++) {
+                valid.append(i == 0 ? "" : ",").append("0..").append(Integer.parseInt(dims[i].trim()) - 1);
+            }
+            if (given.length != dims.length) {
+                return "'" + base + "' is an array " + shown + ", so an element needs " + dims.length + " index(es): "
+                    + base + "[" + valid + "].";
+            }
+            for (int i = 0; i < dims.length; i++) {
+                int idx;
+                try {
+                    idx = Integer.parseInt(given[i].trim());
+                } catch (NumberFormatException e) {
+                    return null;
+                }
+                if (idx < 0 || idx >= Integer.parseInt(dims[i].trim())) {
+                    return "Index out of range: '" + base + "' is " + shown + ", so the valid elements are " + base + "[" + valid + "].";
+                }
             }
         }
         return null;
@@ -292,7 +303,7 @@ public class SimulationController {
                         String how = !expands
                             ? "The page lists it as one row and has no row for an element: use the gateway's Quick Client "
                                 + "(OPC > Quick Client), or POST the element's path to this route."
-                            : "Expand it in the Tag Browser and write an element row"
+                            : "Open its folder in the Tag Browser and write an element row"
                                 + ("STRING".equalsIgnoreCase(base) ? "" : "'s member (for example '" + tagPath + first + "/<member>')")
                                 + ", or POST that element's path to this route.";
                         return result.put("success", false)
