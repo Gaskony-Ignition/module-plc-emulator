@@ -183,6 +183,7 @@ export function defaultRoutes(): Record<string, RouteValue> {
     '/device/Line1_PLC/tags': rootTagsPayload,
     '/device/Packaging_PLC/tags': { success: true, deviceName: 'Packaging_PLC', tags: [], totalTags: 0, folders: 0, udtInstances: 0 },
     '/device/Line1_PLC/tags/simulated': simulatedTagsPayload,
+    '/device/Packaging_PLC/tags/simulated': { success: true, simulationEngineAvailable: false, simulatedTags: [], count: 0 },
     '/device/Line1_PLC/versions': versionsPayload,
     '/system/stats': systemStatsPayload,
   }

@@ -11,7 +11,8 @@ import PageHeader from './PageHeader'
 import Modal from './Modal'
 import VersionsPanel from './VersionsPanel'
 import { API } from '../constants/api'
-import { apiGet, apiFetch } from '../utils/apiClient'
+import { apiGet, apiFetch, failureOf, messageOf } from '../utils/apiClient'
+import { getStatusColor } from '../utils/statusColor'
 import { DeviceInfo, DeviceStatus } from '../types/device'
 import { formatBytes } from '../utils/format'
 import './DeviceManagerView.css'
@@ -39,6 +40,10 @@ function DeviceManagerView() {
   const [dragOver, setDragOver] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [deleteNotice, setDeleteNotice] = useState<string | null>(null)
+  const [uploadWarning, setUploadWarning] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [versionsRefreshKey, setVersionsRefreshKey] = useState(0)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -50,8 +55,10 @@ function DeviceManagerView() {
     try {
       const data = await apiGet<{ devices: DeviceInfo[] }>(API.DEVICES)
       setDevices(data.devices || [])
-    } catch {
+      setLoadError(null)
+    } catch (err) {
       setDevices([])
+      setLoadError(`Could not load the device list. ${messageOf(err, '')}`)
     } finally {
       setLoadingDevices(false)
     }
@@ -63,8 +70,9 @@ function DeviceManagerView() {
     try {
       const data = await apiGet<DeviceStatus>(API.DEVICE_STATUS(name))
       setDeviceStatus(data)
-    } catch {
+    } catch (err) {
       setDeviceStatus(null)
+      setLoadError(`Could not load the status of ${name}. ${messageOf(err, '')}`)
     } finally {
       setLoadingStatus(false)
     }
@@ -125,7 +133,7 @@ function DeviceManagerView() {
       setUploadSuccess(false)
       setUploadError(null)
     } catch {
-      setUploadError('Failed to read file')
+      setUploadError('The browser could not read that file. Check that it still exists and is not open exclusively in another program, then choose it again.')
     }
   }
 
@@ -138,7 +146,7 @@ function DeviceManagerView() {
       setUploadSuccess(false)
       setUploadError(null)
     } catch {
-      setUploadError('Failed to read file')
+      setUploadError('The browser could not read that file. Check that it still exists and is not open exclusively in another program, then choose it again.')
     }
     e.target.value = ''
   }
@@ -157,16 +165,16 @@ function DeviceManagerView() {
         },
         body: pendingFile.content,
       })
-      if (!res.ok) {
-        const text = await res.text().catch(() => `HTTP ${res.status}`)
-        throw new Error(text || `HTTP ${res.status}`)
-      }
+      if (!res.ok) throw await failureOf(res)
+      const body = await res.json().catch(() => ({}))
+      setUploadWarning(typeof body.warning === 'string' ? body.warning : null)
+      setDeleteNotice(null)
       setUploadSuccess(true)
       await loadDeviceStatus(selectedDevice)
       await loadDevices()
       setVersionsRefreshKey((k) => k + 1)
     } catch (err: unknown) {
-      setUploadError(err instanceof Error ? err.message : 'Upload failed')
+      setUploadError(messageOf(err, 'Upload failed. Try again; if it keeps failing, look for Logix PLC Emulator entries under Status > Logs on the gateway.'))
     } finally {
       setUploading(false)
     }
@@ -176,25 +184,27 @@ function DeviceManagerView() {
     setPendingFile(null)
     setUploadSuccess(false)
     setUploadError(null)
+    setUploadWarning(null)
   }
 
   const handleDelete = async () => {
     if (!selectedDevice) return
     setDeleting(true)
+    setDeleteError(null)
     try {
-      await apiFetch(API.DEVICE_DELETE(selectedDevice), {
+      const res = await apiFetch(API.DEVICE_DELETE(selectedDevice), {
         method: 'DELETE',
         headers: { 'X-Requested-With': 'XMLHttpRequest' },
       })
+      if (!res.ok) throw await failureOf(res)
       setShowDeleteModal(false)
-      setSelectedDevice('')
-      setDeviceStatus(null)
       clearUpload()
+      setDeleteNotice(`The PLC file for ${selectedDevice} was deleted. The device is still configured, but it has no tags until you upload another file.`)
+      await loadDeviceStatus(selectedDevice)
       await loadDevices()
-    } catch {
-      // ignore — device may still be removed
-      setShowDeleteModal(false)
-      await loadDevices()
+      setVersionsRefreshKey((k) => k + 1)
+    } catch (err) {
+      setDeleteError(messageOf(err, 'The file was not deleted. Try again.'))
     } finally {
       setDeleting(false)
     }
@@ -203,7 +213,7 @@ function DeviceManagerView() {
   return (
     <div className="dm-view">
       {/* Header */}
-      <PageHeader icon={HardDrive} title="Device Manager" subtitle={`Upload L5K files and manage PLC device configurations${simulatingCount > 0 ? ` \u00b7 ${simulatingCount} simulating` : ''}`}>
+      <PageHeader icon={HardDrive} title="Device Manager" subtitle={`Upload an L5K, JSON or CSV file to a device${simulatingCount > 0 ? ` \u00b7 ${simulatingCount} simulating` : ''}`}>
         <button className="dm-refresh-btn" onClick={handleRefresh} disabled={refreshing || loadingDevices} title="Refresh">
           <RefreshCw size={16} className={refreshing || loadingDevices ? 'spinning' : ''} />
         </button>
@@ -256,10 +266,12 @@ function DeviceManagerView() {
               <div className="dm-toolbar-group">
                 <button
                   className="dm-btn dm-btn-danger"
-                  onClick={() => setShowDeleteModal(true)}
+                  onClick={() => { setDeleteError(null); setShowDeleteModal(true) }}
+                  disabled={!deviceStatus?.hasFile}
+                  title={deviceStatus?.hasFile ? 'Delete this device\'s PLC file (the device itself stays)' : 'This device has no PLC file to delete'}
                 >
                   <Trash2 size={13} />
-                  Delete Device
+                  Delete PLC File
                 </button>
               </div>
             </>
@@ -283,14 +295,7 @@ function DeviceManagerView() {
                     <span className="dm-file-label">Status</span>
                     <span
                       className="dm-file-status"
-                      style={{
-                        color:
-                          deviceStatus.status === 'Connected'
-                            ? 'var(--accent-secondary)'
-                            : deviceStatus.status === 'Faulted'
-                              ? 'var(--error)'
-                              : 'var(--accent-warning)',
-                      }}
+                      style={{ color: getStatusColor(deviceStatus.status) }}
                     >
                       {deviceStatus.status}
                     </span>
@@ -354,7 +359,7 @@ function DeviceManagerView() {
                 >
                   <Upload size={20} color="var(--text-muted)" />
                   <span className="dm-upload-zone-text">
-                    {pendingFile ? pendingFile.name : 'Drop L5K file or click'}
+                    {pendingFile ? pendingFile.name : 'Drop an L5K, JSON or CSV file here, or click to choose one'}
                   </span>
                   {pendingFile && (
                     <span className="dm-upload-zone-meta">{formatBytes(pendingFile.size)}</span>
@@ -399,8 +404,9 @@ function DeviceManagerView() {
                 {uploadSuccess && (
                   <div className="dm-upload-result dm-upload-done">
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className="dm-upload-success">Upload successful</div>
+                      <div className="dm-upload-success">Uploaded and applied to {selectedDevice}</div>
                       <div className="dm-upload-filename">{pendingFile?.name}</div>
+                      {uploadWarning && <div className="dm-upload-error">{uploadWarning}</div>}
                     </div>
                     <div className="dm-upload-actions">
                       <button className="dm-btn dm-btn-secondary" onClick={clearUpload}>
@@ -414,9 +420,17 @@ function DeviceManagerView() {
           </div>
         )}
 
-        {!selectedDevice && !loadingDevices && devices.length === 0 && (
+        {loadError && (
+          <div className="dm-upload-error" role="alert" style={{ marginTop: 12 }}>{loadError}</div>
+        )}
+        {deleteNotice && (
+          <div className="dm-upload-success" role="status" style={{ marginTop: 12 }}>{deleteNotice}</div>
+        )}
+
+        {!selectedDevice && !loadingDevices && !loadError && devices.length === 0 && (
           <div className="dm-no-file" style={{ marginTop: 12, textAlign: 'center' }}>
-            No devices configured. Add a device through the Ignition Gateway to get started.
+            No devices yet. In the Gateway menu choose Connections &rarr; Devices &rarr; Connections, click
+            Create Device Connection, pick Logix PLC Emulator, then come back here to upload an L5K file.
           </div>
         )}
       </div>
@@ -435,7 +449,7 @@ function DeviceManagerView() {
         isOpen={showDeleteModal}
         onClose={() => { if (!deleting) setShowDeleteModal(false) }}
         closeOnBackdrop={!deleting}
-        title="Delete Device?"
+        title="Delete PLC File?"
         backdropClassName="dm-modal-overlay"
         className="dm-modal-dialog"
         showCloseButton={false}
@@ -453,15 +467,17 @@ function DeviceManagerView() {
               onClick={handleDelete}
               disabled={deleting}
             >
-              {deleting ? 'Deleting…' : 'Delete'}
+              {deleting ? 'Deleting…' : 'Delete File'}
             </button>
           </div>
         }
       >
         <p>
-          Are you sure you want to delete <strong>{selectedDevice}</strong>?
-          This will remove the device and its associated PLC file.
+          Delete the PLC file <strong>{deviceStatus?.fileName}</strong> from device <strong>{selectedDevice}</strong>?
+          The device stays configured but its tags disappear until you upload another file.
+          Earlier versions listed under File Versions are kept, so you can revert to one.
         </p>
+        {deleteError && <div className="dm-upload-error" role="alert">{deleteError}</div>}
       </Modal>
     </div>
   )

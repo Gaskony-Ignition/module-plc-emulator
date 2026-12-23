@@ -105,7 +105,7 @@ public class DeviceController {
         if (contentLength > maxSize) {
             resp.setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
             return result.put("success", false)
-                .put("error", String.format("File too large: %d MB exceeds max %d MB",
+                .put("error", String.format("File too large: %d MB is over this device's limit of %d MB. Upload a smaller file, or raise Max File Size (MB) in the device settings.",
                     contentLength / (1024 * 1024), maxMB));
         }
 
@@ -113,7 +113,7 @@ public class DeviceController {
             String fileContent = GatewayAuthHelper.readRequestContent(ctx, maxSize);
             if (fileContent.isEmpty()) {
                 resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                return result.put("success", false).put("error", "No file content provided");
+                return result.put("success", false).put("error", "The upload was empty. Choose a non-empty L5K, JSON or CSV file.");
             }
 
             String filename = Optional.ofNullable(ctx.getRequest().getHeader("X-Filename"))
@@ -178,13 +178,13 @@ public class DeviceController {
         if (deviceOpt.isEmpty()) {
             resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
             return result.put("success", false).put("error", "Device not found: " + deviceName)
-                .put("hint", "Create the device in Config → OPC UA → Device Connections first");
+                .put("hint", "Create the device first: Connections → Devices → Connections → Create Device Connection → Logix PLC Emulator");
         }
 
         LogixEmulatorDevice device = deviceOpt.get();
         if (!deviceManager.saveFileToDevice(device, fileContent, filename)) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            return result.put("success", false).put("error", "Failed to update device configuration");
+            return result.put("success", false).put("error", "The file could not be saved to the device settings. Look for Logix PLC Emulator errors under Status > Logs on the gateway, then try again.");
         }
 
         // File is saved; now attempt to apply it (parse + address-space build). This can fail

@@ -114,26 +114,6 @@
   transition: opacity var(--transition-fast);
 }
 
-/* Beta badge on nav items */
-.app-wrapper .nav-sidebar-beta-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 5px;
-  border-radius: var(--radius-sm);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
-  /* A solid surface, not the translucent accent-peach-bg tint: composited
-     over the sidebar item's own background (transparent/hover/active) the
-     tint measured 3.91:1 (axe color-contrast); accent-peach on any solid
-     --bg-* token clears 9:1. */
-  background: var(--bg-primary);
-  color: var(--accent-peach);
-  line-height: 1.6;
-  flex-shrink: 0;
-}
-
 .app-wrapper .nav-sidebar.collapsed .nav-sidebar-item-label {
   opacity: 0;
   width: 0;

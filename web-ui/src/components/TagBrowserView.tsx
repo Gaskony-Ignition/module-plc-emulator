@@ -12,7 +12,7 @@ import {
 import PageHeader from './PageHeader'
 import Modal from './Modal'
 import { API } from '../constants/api'
-import { apiGet, apiPost } from '../utils/apiClient'
+import { apiGet, apiPost, messageOf } from '../utils/apiClient'
 import { DeviceInfo } from '../types/device'
 import './TagBrowserView.css'
 
@@ -126,6 +126,8 @@ function TagBrowserView() {
   const [writeModal, setWriteModal] = useState<WriteModalState | null>(null)
   const [writeValue, setWriteValue] = useState('')
   const [writing, setWriting] = useState(false)
+  const [writeError, setWriteError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   const [toasts, setToasts] = useState<Toast[]>([])
 
@@ -160,7 +162,7 @@ function TagBrowserView() {
     const id = setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== toastId))
       toastTimeoutsRef.current = toastTimeoutsRef.current.filter((t) => t !== id)
-    }, 2500)
+    }, isError ? 10000 : 2500) // an error has to stay long enough to read and act on
     toastTimeoutsRef.current.push(id)
   }, [])
 
@@ -170,7 +172,10 @@ function TagBrowserView() {
     setLoadingDevices(true)
     apiGet<{ devices: DeviceInfo[] }>(API.DEVICES)
       .then((data) => setDevices(data.devices || []))
-      .catch(() => setDevices([]))
+      .catch((err) => {
+        setDevices([])
+        setLoadError(`Could not load the device list. ${messageOf(err, '')}`)
+      })
       .finally(() => setLoadingDevices(false))
   }, [])
 
@@ -199,6 +204,7 @@ function TagBrowserView() {
   const loadRootTags = useCallback(async (device: string) => {
     if (!device) return
     setLoading(true)
+    setLoadError(null)
     try {
       const url = `${API.DEVICE_TAGS(device)}?limit=${PAGE_SIZE}&depth=1`
       const data = await apiGet<{ tags: TagNode[]; total?: number; folders?: number; udt_instances?: number }>(url)
@@ -212,8 +218,9 @@ function TagBrowserView() {
       childrenOffsetRef.current = {}
       childrenTotalRef.current = {}
       forceRerender()
-    } catch {
+    } catch (err) {
       setRootTags([])
+      setLoadError(`Could not load the tags of ${device}. ${messageOf(err, '')}`)
     } finally {
       setLoading(false)
     }
@@ -243,8 +250,9 @@ function TagBrowserView() {
       const nextOffset = offset + newTags.length
       setFlatOffset(nextOffset)
       setFlatHasMore(nextOffset < total)
-    } catch {
+    } catch (err) {
       if (offset === 0) setFlatTags([])
+      setLoadError(`Could not load the tags of ${device}. ${messageOf(err, '')}`)
     } finally {
       setLoadingFlat(false)
     }
@@ -371,14 +379,15 @@ function TagBrowserView() {
         loadedChildrenRef.current[path] = data.tags || []
         childrenOffsetRef.current[path] = (data.tags || []).length
         childrenTotalRef.current[path] = data.total ?? (data.tags || []).length
-      } catch {
+      } catch (err) {
         loadedChildrenRef.current[path] = []
         childrenOffsetRef.current[path] = 0
         childrenTotalRef.current[path] = 0
+        addToast(`Could not open ${node.name}. ${messageOf(err, '')}`, true)
       }
     }
     forceRerender()
-  }, [selectedDevice, forceRerender])
+  }, [selectedDevice, forceRerender, addToast])
 
   const loadMoreChildren = useCallback(async (parentPath: string) => {
     const offset = childrenOffsetRef.current[parentPath] ?? 0
@@ -392,11 +401,11 @@ function TagBrowserView() {
       ]
       childrenOffsetRef.current[parentPath] = offset + newItems.length
       childrenTotalRef.current[parentPath] = data.total ?? (childrenOffsetRef.current[parentPath])
-    } catch {
-      // ignore
+    } catch (err) {
+      addToast(`Could not load more tags. ${messageOf(err, '')}`, true)
     }
     forceRerender()
-  }, [selectedDevice, forceRerender])
+  }, [selectedDevice, forceRerender, addToast])
 
   // ── Simulate toggle ───────────────────────────────────────────────────────
 
@@ -407,13 +416,14 @@ function TagBrowserView() {
       await loadSimulatedTags(selectedDevice)
       addToast(wasSimulated ? 'Simulation stopped' : 'Simulation started')
     } catch (err: unknown) {
-      addToast(err instanceof Error ? err.message : 'Simulation toggle failed', true)
+      addToast(`Simulation was not changed. ${messageOf(err, 'Try again.')}`, true)
     }
   }, [selectedDevice, simulatedPaths, loadSimulatedTags, addToast])
 
   // ── Write tag ─────────────────────────────────────────────────────────────
 
   const openWriteModal = useCallback((tag: TagNode) => {
+    setWriteError(null)
     setWriteModal({ tagPath: tag.path, dataType: tag.data_type, currentValue: tag.value })
     const cur = formatValue(tag.value, tag.data_type)
     setWriteValue(cur === '—' ? '' : cur)
@@ -422,6 +432,7 @@ function TagBrowserView() {
   const handleWrite = async () => {
     if (!writeModal || !selectedDevice) return
     setWriting(true)
+    setWriteError(null)
     try {
       await apiPost<WriteTagResponse>(API.DEVICE_TAG_WRITE(selectedDevice), {
         tagPath: writeModal.tagPath,
@@ -434,14 +445,31 @@ function TagBrowserView() {
       if (viewMode === 'tree') await loadRootTags(selectedDevice)
       else await loadFlatTags(selectedDevice, 0, debouncedSearch)
     } catch (err: unknown) {
-      addToast(err instanceof Error ? err.message : 'Write failed', true)
+      setWriteError(`The value was not written. ${messageOf(err, 'Try again.')}`)
     } finally {
       setWriting(false)
     }
   }
 
   const copyPath = useCallback((path: string) => {
-    navigator.clipboard.writeText(path).then(() => addToast('Path copied')).catch(() => { /* ignore */ })
+    // navigator.clipboard only exists on https or localhost; a gateway on plain http needs the older route.
+    const fallback = () => {
+      const ta = document.createElement('textarea')
+      ta.value = path
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      const ok = document.execCommand('copy')
+      document.body.removeChild(ta)
+      if (ok) addToast('Path copied')
+      else addToast(`Could not copy: the browser blocked clipboard access. The path is ${path}`, true)
+    }
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(path).then(() => addToast('Path copied')).catch(fallback)
+    } else {
+      fallback()
+    }
   }, [addToast])
 
   // ── Render helpers ────────────────────────────────────────────────────────
@@ -668,7 +696,13 @@ function TagBrowserView() {
         </div>
 
         {/* Body */}
-        {!selectedDevice ? (
+        {loadError && selectedDevice && !loading ? (
+          <div className="tbv-empty" role="alert">
+            <div className="tbv-empty-icon">⚠️</div>
+            <div>{loadError}</div>
+            <div className="tbv-empty-sub">Press Refresh to try again.</div>
+          </div>
+        ) : !selectedDevice ? (
           <div className="tbv-empty">
             <div className="tbv-empty-icon">📡</div>
             <div>Select a device to browse tags</div>
@@ -789,6 +823,7 @@ function TagBrowserView() {
               onKeyDown={(e) => e.key === 'Enter' && !writing && handleWrite()}
               autoFocus
             />
+            {writeError && <div className="tbv-write-error" role="alert">{writeError}</div>}
           </>
         )}
       </Modal>

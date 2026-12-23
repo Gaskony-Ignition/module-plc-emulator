@@ -1,0 +1,12 @@
+{
+  "name": "logix-emulator-real-gateway-tests",
+  "private": true,
+  "description": "Runs the Logix PLC Emulator module on a throwaway Ignition 8.3 gateway in Docker and drives it: REST, gateway config pages, the module's web page (Playwright) and a real OPC UA client.",
+  "scripts": {
+    "test": "node run.js"
+  },
+  "dependencies": {
+    "node-opcua-client": "^2.150.0",
+    "playwright": "^1.63.0"
+  }
+}

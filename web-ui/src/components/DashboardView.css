@@ -156,3 +156,10 @@
 .app-wrapper .dashboard-view::-webkit-scrollbar-thumb:hover {
   background: var(--border-hover);
 }
+
+.app-wrapper .dashboard-empty-hint {
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}

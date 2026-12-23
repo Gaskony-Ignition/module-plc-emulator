@@ -82,7 +82,7 @@ describe('TagBrowserView', () => {
     fireEvent.click(within(rowOf('Pump_Run')).getByTitle('Write value'))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Write' }))
 
-    expect(await screen.findByText('HTTP 403')).toBeInTheDocument()
+    expect(await screen.findByText("The value was not written. Tag 'Controller:Global/Pump_Run' is read-only and cannot be written")).toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument())
   })
 })

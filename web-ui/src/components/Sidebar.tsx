@@ -16,14 +16,13 @@ interface NavItem {
   label: string
   icon: React.ComponentType<{ size?: number | string }>
   enabled: boolean
-  beta?: boolean
 }
 
 const navItems: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, enabled: true },
   { id: 'devices', label: 'Devices', icon: HardDrive, enabled: true },
   { id: 'tags', label: 'Tags', icon: Tag, enabled: true },
-  { id: 'simulation', label: 'Simulation', icon: Zap, enabled: true, beta: true },
+  { id: 'simulation', label: 'Simulation', icon: Zap, enabled: true },
 ]
 
 const STORAGE_KEY = 'logix-sidebar-collapsed'
@@ -85,11 +84,10 @@ function Sidebar({ activeView, onNavigate, moduleVersion }: SidebarProps) {
               </span>
               <span className="nav-sidebar-item-label">
                 {item.label}
-                {item.beta && <span className="nav-sidebar-beta-badge">Beta</span>}
               </span>
               {(isCollapsed || !item.enabled) && (
                 <span className="nav-sidebar-tooltip">
-                  {item.enabled ? `${item.label}${item.beta ? ' (Beta)' : ''}` : `${item.label} - Coming Soon`}
+                  {item.label}
                 </span>
               )}
             </button>

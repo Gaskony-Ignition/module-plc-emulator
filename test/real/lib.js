@@ -1,81 +1,65 @@
-// Shared helpers for the real-gateway suite: gateway sign-in, REST calls, check/until.
-const { chromium } = require('/Home-Claude/ignition-claude-toolkit/plugins/ignition/skills/verify-view/tool/node_modules/playwright');
-const { spawnSync } = require('child_process');
+// Helpers shared by the suites: sign in, call the gateway, record results.
+const { launch } = require('./browser');
 
-const E = process.env;
-const GW = E.GW_URL;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
 let browser;
-async function launch() {
-  if (!browser) browser = await chromium.launch();
-  return browser;
-}
+async function getBrowser() { if (!browser) browser = await launch(); return browser; }
 
 // A signed-in browser context for one gateway user. A fresh gateway greets its first visitor with a
 // Quick Start dialog that blocks the Log In button.
-async function session(user, password, viewport) {
-  const b = await launch();
-  const ctx = await b.newContext({ viewport: viewport || { width: 1366, height: 800 } });
+async function session(gw, user, password, viewport) {
+  const b = await getBrowser();
+  const ctx = await b.newContext({ viewport: viewport || { width: 1366, height: 640 } });
   const pg = await ctx.newPage();
-  await pg.goto(GW + '/web/home', { waitUntil: 'load', timeout: 90000 });
-  await pg.waitForTimeout(2000);
-  const no = pg.locator('text=No thanks');
-  if (await no.count()) { await no.click(); await pg.waitForTimeout(800); }
-  await pg.locator('text=Log In').first().click();
+  await pg.goto(gw + '/web/home', { waitUntil: 'load', timeout: 90000 });
+  const no = pg.getByText('No thanks');
+  if (await no.isVisible({ timeout: 4000 }).catch(() => false)) await no.click();
+  await pg.getByText('Log In').first().click();
   const u = pg.locator('input').first(); await u.waitFor({ timeout: 30000 }); await u.fill(user); await u.press('Enter');
   const p = pg.locator('input[type="password"]').first(); await p.waitFor({ timeout: 30000 }); await p.fill(password); await p.press('Enter');
   await pg.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
-  await pg.waitForTimeout(3000);
-  // Signed in when the page shows the user's name instead of Log In.
-  if (await pg.locator('text=Log In').count()) throw new Error(`sign-in as ${user} failed`);
-  return { ctx, pg, user };
+  await pg.getByText('Log In').first().waitFor({ state: 'detached', timeout: 15000 });
+  return { ctx, pg, user, gw };
 }
 
-// A module-route call as a signed-in session. Mutating module routes want X-Requested-With.
+// An HTTP call as a signed-in session. Mutating module routes want X-Requested-With.
 async function call(s, method, url, body, headers = {}) {
   const opts = { method, headers: { 'X-Requested-With': 'XMLHttpRequest', ...headers }, timeout: 60000, failOnStatusCode: false };
   if (body !== undefined) {
-    opts.data = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
-    if (typeof body !== 'string' && !Buffer.isBuffer(body)) opts.headers['Content-Type'] = 'application/json';
+    const raw = typeof body === 'string' || Buffer.isBuffer(body);
+    opts.data = raw ? body : JSON.stringify(body);
+    if (!raw) opts.headers['Content-Type'] = 'application/json';
   }
-  const r = await s.ctx.request.fetch(GW + url, opts);
+  const r = await s.ctx.request.fetch(s.gw + url, opts);
   const text = await r.text();
   let json = {};
   try { json = JSON.parse(text); } catch (e) { /* not JSON */ }
-  return { status: r.status(), json, text };
+  return { status: r.status(), json, text, headers: r.headers() };
 }
 
-// ── results ──────────────────────────────────────────────────────────────────
-const rows = [];
-let phase = '';
-const setPhase = (p) => { phase = p; };
-async function check(name, fn) {
-  let res, detail = '';
-  try {
-    const out = await fn();
-    res = out === true || (out && out.pass) ? 'PASS' : 'FAIL';
-    detail = out && out.detail ? out.detail : (out === true ? '' : JSON.stringify(out).slice(0, 300));
-  } catch (e) { res = 'FAIL'; detail = 'error: ' + String(e.message).slice(0, 1500); }
-  rows.push({ phase, name, res, detail });
-  console.log(`${res}  [${phase}] ${name}${res === 'FAIL' ? '  - ' + detail : ''}`);
-}
-const pass = (cond, detail) => ({ pass: !!cond, detail });
-async function until(fn, ms = 30000, step = 1000) {
+// Polls fn until it returns something truthy: for results that land asynchronously (a reload, a tick).
+// It is not a retry of a failed assertion; the caller still asserts on what it gets back.
+async function until(fn, ms = 30000, step = 500) {
   const end = Date.now() + ms; let v;
   while (Date.now() < end) { v = await fn(); if (v) return v; await sleep(step); }
   return v;
 }
 
-// Commands inside the gateway container, through the rig tool.
-function dexec(cmd, opts = {}) {
-  const q = `'${cmd.replace(/'/g, `'\\''`)}'`;
-  const remote = `docker exec -i ${opts.root ? '-u 0 ' : ''}${E.CONTAINER} sh -c ${q}`;
-  const r = spawnSync(E.RIG_TOOL, ['sh', '--rig', E.RIG_RIG, remote], { encoding: 'utf8', input: opts.input || '' });
-  if (r.status !== 0 && !opts.soft) throw new Error(`dexec failed: ${cmd}\n${r.stderr}`);
-  return (r.stdout || '').trim();
+const rows = [];
+let phase = '';
+const setPhase = (p) => { phase = p; };
+// A check passes only when fn returns true or {pass:true}. A thrown error is a failure.
+async function check(name, fn) {
+  let res, detail = '';
+  try {
+    const out = await fn();
+    const ok = out === true || (out && out.pass === true);
+    res = ok ? 'PASS' : 'FAIL';
+    detail = out && out.detail ? out.detail : (ok ? '' : String(JSON.stringify(out)).slice(0, 400));
+  } catch (e) { res = 'FAIL'; detail = 'error: ' + String(e.message).slice(0, 1500); }
+  rows.push({ phase, name, res, detail });
+  console.log(`${res}  [${phase}] ${name}${res === 'FAIL' ? '\n      ' + detail : ''}`);
 }
-// Write text to a path inside the container (as the gateway user).
-const writeIn = (path, text) => dexec(`cat > ${path}`, { input: text });
+const pass = (cond, detail) => ({ pass: !!cond, detail });
 
-module.exports = { E, GW, sleep, launch, session, call, check, pass, until, dexec, writeIn, rows, setPhase, close: async () => { if (browser) await browser.close(); } };
+module.exports = { sleep, session, call, until, check, pass, rows, setPhase, close: async () => { if (browser) await browser.close(); } };

@@ -4,7 +4,7 @@ import {
 } from 'lucide-react'
 import PageHeader from './PageHeader'
 import { API } from '../constants/api'
-import { apiGet, apiFetch } from '../utils/apiClient'
+import { apiGet, apiFetch, messageOf } from '../utils/apiClient'
 import { DeviceInfo, DeviceStatus } from '../types/device'
 import './DashboardView.css'
 
@@ -72,7 +72,7 @@ function DashboardView({ onNavigate }: DashboardViewProps) {
         healthyDevices: healthyCount,
       })
     } catch (err) {
-      setError('Failed to load dashboard data')
+      setError(`Could not load the dashboard. ${messageOf(err, '')}`)
       console.error('[DashboardView] Fetch error:', err)
     } finally {
       setLoading(false)
@@ -122,6 +122,12 @@ function DashboardView({ onNavigate }: DashboardViewProps) {
       </div>
 
       <div className="content-card">
+        {!loading && !error && stats.deviceCount === 0 && (
+          <p className="dashboard-empty-hint">
+            No devices yet. In the Gateway menu choose Connections &rarr; Devices &rarr; Connections, click Create Device
+            Connection and pick Logix PLC Emulator. Then upload an L5K file on the Devices page.
+          </p>
+        )}
         <div className="dashboard-quick-actions">
           <button className="dashboard-quick-action-btn" onClick={() => onNavigate('devices')}>
             <HardDrive size={16} />

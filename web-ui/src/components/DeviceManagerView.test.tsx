@@ -20,7 +20,7 @@ describe('DeviceManagerView', () => {
     render(<DeviceManagerView />)
 
     expect(
-      await screen.findByText('No devices configured. Add a device through the Ignition Gateway to get started.')
+      await screen.findByText(/No devices yet\. In the Gateway menu choose Connections/)
     ).toBeInTheDocument()
   })
 
@@ -53,7 +53,7 @@ describe('DeviceManagerView', () => {
     fireEvent.change(input, { target: { files: [file] } })
     fireEvent.click(await screen.findByRole('button', { name: 'Upload' }))
 
-    expect(await screen.findByText('Upload successful')).toBeInTheDocument()
+    expect(await screen.findByText('Uploaded and applied to Line1_PLC')).toBeInTheDocument()
     const [[url, init]] = callsTo(fetchMock, '/upload')
     expect(new URL(String(url), window.location.origin).searchParams.get('device')).toBe('Line1_PLC')
     expect(init?.method).toBe('POST')
@@ -73,10 +73,12 @@ describe('DeviceManagerView', () => {
     render(<DeviceManagerView />)
     await selectDevice('Line1_PLC')
 
-    fireEvent.click(screen.getByRole('button', { name: /Delete Device/ }))
+    const deleteBtn = screen.getByRole('button', { name: /Delete PLC File/ })
+    await waitFor(() => expect(deleteBtn).toBeEnabled())
+    fireEvent.click(deleteBtn)
     const dialog = screen.getByRole('dialog')
     expect(within(dialog).getByText('Line1_PLC')).toBeInTheDocument()
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete File' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     const [[, init]] = callsTo(fetchMock, '/device/Line1_PLC/delete')

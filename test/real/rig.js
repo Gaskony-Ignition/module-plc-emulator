@@ -1,0 +1,107 @@
+// A throwaway Ignition 8.3 gateway in Docker with the unsigned module installed. The container is
+// always removed when the run ends, including when it fails.
+//
+// How 8.3 takes a third-party module (verified against inductiveautomation/ignition:8.3.10):
+//   1. the .modl sits in user-lib/modules, owned by the ignition user;
+//   2. data/modules.json lists it with onStartup "enabled";
+//   3. an unsigned module also needs -Dignition.allowunsignedmodules=true (after `--` in the container
+//      arguments), and the next start shows a commissioning screen that asks to trust the unsigned
+//      certificate and accept the licence. commission() clicks through that.
+const { spawnSync } = require('node:child_process');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const REPO = path.resolve(__dirname, '..', '..');
+const IMAGE = process.env.IGNITION_IMAGE || 'inductiveautomation/ignition:8.3.10';
+const HOME = '/usr/local/bin/ignition';
+const MODULE_ID = 'com.inductiveautomation.opcua.drivers.logixemulator';
+const NAME = process.env.GATEWAY_CONTAINER || 'logix-emulator-e2e';
+const HTTP_PORT = process.env.GATEWAY_PORT || '8088';
+const OPC_PORT = process.env.OPCUA_PORT || '62541';
+
+function sh(cmd, args, opts = {}) {
+  const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 10 * 60 * 1000, ...opts });
+  if (r.status !== 0 && !opts.allowFail) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status}):\n${r.stdout}${r.stderr}`);
+  return (r.stdout || '') + (r.stderr || '');
+}
+const docker = (...a) => sh('docker', a);
+// A command inside the container, as the gateway user (or root).
+const exec = (cmd, { root = false, input } = {}) =>
+  sh('docker', ['exec', '-i', ...(root ? ['-u', '0'] : []), NAME, 'sh', '-c', cmd], { input: input || '' }).trim();
+
+function findModl() {
+  const dir = path.join(REPO, 'build');
+  const found = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^LogixPLCEmulator-.*\.unsigned\.modl$/.test(f)) : [];
+  if (found.length !== 1) throw new Error(`expected one LogixPLCEmulator-*.unsigned.modl in build/ (run ./gradlew build), found ${found.length}`);
+  return path.join(dir, found[0]);
+}
+
+async function status(url) {
+  try { return await (await fetch(`${url}/StatusPing`)).json(); } catch (_) { return {}; }
+}
+async function until(url, pred, what, seconds = 300) {
+  for (let i = 0; i < seconds / 2; i++) {
+    const s = await status(url);
+    if (pred(s)) return s;
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  throw new Error(`gateway never reached: ${what}`);
+}
+
+async function commission(url) {
+  const b = await require('./browser').launch();
+  try {
+    const p = await b.newPage();
+    await p.goto(`${url}/welcome`, { waitUntil: 'networkidle' });
+    await p.getByText('Trust', { exact: true }).click();
+    await p.getByRole('button', { name: 'Trust Unsigned Module' }).click();
+    // The module has no licence agreement of its own, so the page offers only the certificate step.
+    await p.getByRole('button', { name: 'Finish Setup' }).click();
+    await p.getByRole('button', { name: 'Start Gateway' }).click();
+    await p.waitForTimeout(1500);
+  } finally { await b.close(); }
+}
+
+// Brings a gateway up with the module installed, runs fn({url, opcUrl, password, exec}), removes it.
+// KEEP_GATEWAY=1 leaves it running afterwards (development only).
+async function withGateway(fn) {
+  const url = `http://localhost:${HTTP_PORT}`;
+  const password = crypto.randomBytes(15).toString('base64url'); // never written to a file or logged
+  sh('docker', ['rm', '-f', NAME], { allowFail: true });
+  docker('run', '-d', '--name', NAME, '-p', `${HTTP_PORT}:8088`, '-p', `${OPC_PORT}:62541`, '-m', '3g',
+    '-e', 'ACCEPT_IGNITION_EULA=Y', '-e', 'GATEWAY_ADMIN_USERNAME=admin', '-e', `GATEWAY_ADMIN_PASSWORD=${password}`,
+    '-e', 'IGNITION_EDITION=standard', '-e', 'TZ=UTC',
+    IMAGE, '-n', 'logix-e2e', '-m', '2048', '--', '-Dignition.allowunsignedmodules=true');
+  try {
+    await until(url, (s) => s.state === 'RUNNING', 'RUNNING after first start');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'logix-e2e-'));
+    docker('cp', findModl(), `${NAME}:${HOME}/user-lib/modules/LogixPLCEmulator-unsigned.modl`);
+    docker('cp', `${NAME}:${HOME}/data/modules.json`, path.join(tmp, 'modules.json'));
+    const mj = JSON.parse(fs.readFileSync(path.join(tmp, 'modules.json'), 'utf8'));
+    mj[MODULE_ID] = { filename: `${HOME}/user-lib/modules/LogixPLCEmulator-unsigned.modl`, onStartup: 'enabled' };
+    fs.writeFileSync(path.join(tmp, 'modules.json'), JSON.stringify(mj, null, 2));
+    docker('cp', path.join(tmp, 'modules.json'), `${NAME}:${HOME}/data/modules.json`);
+    // The OPC UA server listens on loopback only and refuses unencrypted channels out of the box; a client
+    // outside the container needs it bound to every address and a secured channel offered.
+    const sc = `${HOME}/data/config/resources/core/com.inductiveautomation.opcua/server-config/config.json`;
+    docker('cp', `${NAME}:${sc}`, path.join(tmp, 'server.json'));
+    const cfg = JSON.parse(fs.readFileSync(path.join(tmp, 'server.json'), 'utf8'));
+    cfg.endpoint.bindAddresses = ['0.0.0.0'];
+    cfg.endpoint.securityPolicies = ['None', 'Basic256Sha256'];
+    cfg.endpoint.messageSecurityModes = ['None', 'SignAndEncrypt'];
+    cfg.authentication.authenticationProfile = 'default'; // sign OPC UA users in against the gateway's own user source
+    fs.writeFileSync(path.join(tmp, 'server.json'), JSON.stringify(cfg, null, 2));
+    docker('cp', path.join(tmp, 'server.json'), `${NAME}:${sc}`);
+    docker('exec', '-u', '0', NAME, 'chown', '-R', 'ignition:ignition', `${HOME}/user-lib/modules`, `${HOME}/data/modules.json`, `${HOME}/data/config`);
+    docker('restart', NAME);
+    await until(url, (s) => s.details === 'COMMISSIONING', 'commissioning screen for the unsigned module');
+    await commission(url);
+    await until(url, (s) => s.state === 'RUNNING' && !s.details, 'RUNNING with the module');
+    return await fn({ url, opcUrl: `opc.tcp://localhost:${OPC_PORT}`, password, exec });
+  } finally {
+    if (!process.env.KEEP_GATEWAY) sh('docker', ['rm', '-f', NAME], { allowFail: true });
+  }
+}
+module.exports = { withGateway, commission, exec, docker, sh, until, status, REPO, NAME, HOME, HTTP_PORT, OPC_PORT, MODULE_ID };
