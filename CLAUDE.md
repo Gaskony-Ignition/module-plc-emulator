@@ -7,7 +7,7 @@ This file contains module-specific instructions. Shared standards are in `../CLA
 **Name**: Logix PLC Emulator
 **Module ID**: `com.inductiveautomation.opcua.drivers.logixemulator`
 **Version**: See `build.gradle.kts` (single source of truth)
-**Status**: Frozen at 11.2.0 (owner decision 23/12/2026, see `docs/PROJECT_CHARTER.md` §5): security and broken-workflow fixes only
+**Status**: Frozen at 11.2.1, the same code as 11.2.0 (owner decision 23/12/2026, see `docs/PROJECT_CHARTER.md` §5): security and broken-workflow fixes only
 **Language**: Java 17
 **Framework**: Ignition SDK 8.3.0, OPC-UA Device Driver APIs
 **Purpose**: Serves the tag structure of a Rockwell Logix L5K export (or a JSON/CSV tag list) over OPC UA with Logix-style addresses and simulated values. It runs no PLC logic.
@@ -33,11 +33,12 @@ modules/ignition-module-plc-emulator/
 ```bash
 ./gradlew clean build          # Build module
 ./gradlew test                 # Run tests only
+./gradlew build -Ptarget2027   # The Ignition 2027 beta file (needs 2027.2.0)
 ./gradlew syncVersion          # Sync version to all files
 ./gradlew dependencyCheckAnalyze  # OWASP dependency scan
 ```
 
-**Output**: `build/LogixPLCEmulator-{version}.modl`
+**Output**: `build/LogixPLCEmulator-{version}.modl`; with `-Ptarget2027`, `build/LogixPLCEmulator-{version}-ignition2027.modl`
 
 ## Architecture
 

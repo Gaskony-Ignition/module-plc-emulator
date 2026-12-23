@@ -88,7 +88,7 @@ public class SystemController {
 
         return result.put("success", true)
             .put("cpuUsage", Math.round(cpuPercent * 10) / 10.0)
-            .put("moduleVersion", "11.2.0")
+            .put("moduleVersion", "11.2.1")
             .put("deviceCount", registry.getRegisteredDevices().size());
     }
 

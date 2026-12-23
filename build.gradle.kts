@@ -13,7 +13,7 @@ configure<org.owasp.dependencycheck.gradle.extension.DependencyCheckExtension> {
     analyzers.assemblyEnabled = false
 }
 
-version = "11.2.0"
+version = "11.2.1"
 group = "com.gaskony"
 
 allprojects {
@@ -21,13 +21,17 @@ allprojects {
     group = "com.gaskony"
 }
 
+// Two files per release from the same code and jars. The default build is the Ignition 8.3 file; -Ptarget2027 builds
+// the Ignition 2027 file (-Ptarget2027=false does not). A gateway refuses a module whose required version is another major.
+val target2027 = providers.gradleProperty("target2027").map { it != "false" }.getOrElse(false)
+
 ignitionModule {
-    fileName.set("LogixPLCEmulator-${project.version}")
+    fileName.set("LogixPLCEmulator-${project.version}" + (if (target2027) "-ignition2027" else ""))
     name.set("Logix PLC Emulator")
     id.set("com.inductiveautomation.opcua.drivers.logixemulator")
     moduleVersion.set(project.version.toString())
     moduleDescription.set("Serves the tag structure of a Rockwell Logix L5K export (or a JSON or CSV tag list) over OPC UA with Logix-style addresses and simulated values. It does not run any PLC logic.")
-    requiredIgnitionVersion.set("8.3.0")
+    requiredIgnitionVersion.set(if (target2027) "2027.2.0" else "8.3.0")
     freeModule.set(true)
 
     projectScopes.putAll(mapOf(
