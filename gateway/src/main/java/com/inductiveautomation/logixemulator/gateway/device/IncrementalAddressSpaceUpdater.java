@@ -305,6 +305,11 @@ public class IncrementalAddressSpaceUpdater {
             for (int[] indices : policy.enumerateIndices(dims)) {
                 String elemId = policy.arrayElement(baseId, indices);
                 if (isUdt) {
+                    if (AddressSpaceBuilder.isBaseStringType(dataType)) {
+                        // A STRING element is a String value node with .LEN/.DATA under it, as AddressSpaceBuilder
+                        // builds it; leaving it out made a hot reload see the element as missing.
+                        out.put(elemId, source);
+                    }
                     // Array-of-struct element: an Object node (no value) with member children.
                     collectMembers(out, elemId, source);
                 } else {

@@ -70,6 +70,15 @@ L5K export over OPC UA with simulated values; it runs no PLC logic) and frozen. 
 - **An array of structures or of STRINGs listed as one folder of member rows that were not real nodes** (every Write answered "Tag not found"). It is now a folder typed `PumpType[10]` / `STRING[2]` that expands to its elements, each with its real members; a STRING element is writable as text. An element address past the end, or with the wrong number of indices, answers 400 with the valid range.
 - `./gradlew build` now runs the web UI's Vitest suite; react and react-dom are pinned to 18.3.1.
 
+### Fixed (found in review 7)
+- **The module page scrolled inside the gateway.** Its wrapper asked for `height: 100%` of a parent with no fixed height, so a long tag
+  list made the gateway's own content area scroll and the heading, device picker and column headings went with it. The page now
+  fills the gateway's content area and the tag list scrolls in its own panel.
+- **A 3-D array's refusal named an element with two indices** (`Cube[0,0]`), which is itself refused. The example now has one index per dimension.
+- **The row Write button had no pencil.** The dialog's Write button rule (wider padding) also applied to the 24 px row button.
+- **Arrays of values inside a structure showed `false` / `0`** in the Tag Browser, a value no node holds. They show a dash, as tag-level arrays do.
+- **Hot reload treated STRING array elements inside a structure as missing.** It now builds them as String nodes with `.LEN` and `.DATA`, as a fresh load does.
+
 ### Added
 - `test/real`: a suite that runs the module on a throwaway Ignition 8.3.10 gateway in Docker and drives it: every REST route, the
   gateway's device pages and the module's page in Chromium, and a real OPC UA client against the gateway's own OPC UA server

@@ -398,7 +398,14 @@ module.exports = async function ui(C) {
     await folder('Pumps[1]').waitFor();
     await folder('Pumps[1]').click();
     await rowOf('Speed').first().waitFor();
+    // a write must not close the folders the user opened: count the open rows either side of the first write
+    const openRows = () => view.locator('.tbv-row, .tbv-folder').count();
+    const rowsBefore = await openRows();
     await writeIn('Speed', '77');
+    await sleep(1500); // the page reloads its tree after a write; give that time to finish before counting
+    const rowsAfter = await openRows();
+    // the row's own Write button is 24 px square and must show its pencil; the dialog's wider Write button is a different rule
+    const pencil = await rowOf('Speed').getByTitle('Write value').evaluate((b) => { const s = b.querySelector('svg'); const r = s ? s.getBoundingClientRect() : { width: 0, height: 0 }; const br = b.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), btnW: Math.round(br.width), inside: !!s && r.left >= br.left - 1 && r.right <= br.right + 1 }; });
     await folder('Msgs').click();
     await rowOf('Msgs[0]').waitFor();
     const typeMsg = await rowOf('Msgs[0]').locator('.tbv-type').innerText();
@@ -414,10 +421,17 @@ module.exports = async function ui(C) {
     await writeIn('Count', '12');
     await folder('Names').click();
     await writeIn('Names[1]', 'nm');
+    // arrays of values inside a structure: no node holds the whole array, so their rows show a dash, never a made-up false / 0
+    await folder('Grid').click();
+    await rowOf('Flags').waitFor();
+    await sleep(2500); // past one live refresh, which must not put a value back
+    const gridCells = { flags: await rowOf('Flags').locator('.tbv-value').innerText(), mat: await rowOf('Mat').locator('.tbv-value').innerText(), flagsType: await rowOf('Flags').locator('.tbv-type').innerText(), matType: await rowOf('Mat').locator('.tbv-type').innerText() };
     const inner = await K.opc(C, async (o) => ({ count: await o.read(K.node('ArrDev', 'Holder.Subs[1].Count')), name: await o.read(K.node('ArrDev', 'Holder.Names[1]')) }));
     const r = await K.opc(C, async (o) => ({ speed: await o.read(K.node('ArrDev', 'Pumps[1].Speed')), msg: await o.read(K.node('ArrDev', 'Msgs[0]')), len: await o.read(K.node('ArrDev', 'Msgs[0].LEN')), lab: await o.read(K.node('ArrDev', 'Rack.Labels[1]')) }));
-    return pass(typePumps === 'PumpType[3]' && typeMsg === 'STRING' && r.speed.value === 77 && r.msg.value === 'page text' && r.len.value === 9 && r.lab.value === 'inner' && inner.count.value === 12 && inner.name.value === 'nm',
-      JSON.stringify({ typePumps, typeMsg, r: { speed: r.speed.value, msg: r.msg.value, len: r.len.value, lab: r.lab.value } }));
+    return pass(typePumps === 'PumpType[3]' && typeMsg === 'STRING' && r.speed.value === 77 && r.msg.value === 'page text' && r.len.value === 9 && r.lab.value === 'inner' && inner.count.value === 12 && inner.name.value === 'nm'
+      && rowsBefore > 5 && rowsAfter === rowsBefore && pencil.w >= 8 && pencil.h >= 8 && pencil.inside && pencil.btnW === 24
+      && gridCells.flags === '—' && gridCells.mat === '—' && gridCells.flagsType === 'BOOL[32]' && gridCells.matType === 'DINT[2,3]',
+      JSON.stringify({ rowsBefore, rowsAfter, pencil, gridCells, typePumps, typeMsg, r: { speed: r.speed.value, msg: r.msg.value, len: r.len.value, lab: r.lab.value } }));
   });
 
   await check('Tags: Copy path puts the tag path on the clipboard', async () => {
@@ -518,10 +532,38 @@ module.exports = async function ui(C) {
     const se = document.scrollingElement;
     if (se.scrollHeight > window.innerHeight + 1) out.push(`page scrolls (${se.scrollHeight} > ${window.innerHeight})`);
     if (se.scrollWidth > window.innerWidth + 1) out.push(`page scrolls sideways (${se.scrollWidth} > ${window.innerWidth})`);
+    // The gateway's own content area is an ancestor of the module page. If the page is taller than the space it is given, that
+    // ancestor scrolls and the heading, device picker and column headings go with it, so every ancestor up to the root is checked.
+    const wrap = document.querySelector('.app-wrapper');
+    if (wrap) {
+      for (let a = wrap.parentElement; a; a = a.parentElement) {
+        const cs = getComputedStyle(a);
+        if (/(auto|scroll)/.test(cs.overflowY) && a.scrollHeight > a.clientHeight + 1) out.push(`ancestor ${a.tagName.toLowerCase()}.${String(a.className).split(' ')[0]} scrolls (${a.scrollHeight} > ${a.clientHeight}): the page header scrolls away`);
+      }
+      const r = wrap.getBoundingClientRect();
+      if (r.top < -1 || r.bottom > window.innerHeight + 1) out.push(`module page spans ${Math.round(r.top)}..${Math.round(r.bottom)} in a ${window.innerHeight}px window`);
+    }
+    // On the Tags page the heading, device picker, search, view toggle and column headings must stay in view whatever the list holds.
+    if (document.querySelector('.tbv-view')) {
+      for (const sel of ['.tbv-view h2', '.tbv-select', '.tbv-search', '.tbv-view-toggle', '.tbv-th-actions']) {
+        const e = document.querySelector(sel);
+        const b = e && e.getBoundingClientRect();
+        if (!b || b.top < 0 || b.bottom > window.innerHeight) out.push(`${sel} is ${b ? `at ${Math.round(b.top)}..${Math.round(b.bottom)}` : 'missing'}, outside the ${window.innerHeight}px window`);
+      }
+    }
     const roots = [...document.querySelectorAll('.app-wrapper, [role=dialog]')];
     for (const r of roots) for (const el of [r, ...r.querySelectorAll('*')]) {
       const cs = getComputedStyle(el);
-      const y = /(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1;
+      let y = /(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1;
+      // A long Devices or Simulation page may scroll inside its own panel, but only with its heading held at the top.
+      const head = y && el.matches('.dm-view, .simulation-view') ? el.querySelector('.page-header') : null;
+      if (head) {
+        el.scrollTop = el.scrollHeight;
+        const held = head.getBoundingClientRect().top - el.getBoundingClientRect().top <= 30;
+        el.scrollTop = 0;
+        if (held) y = false;
+        else out.push(`${el.className.split(' ')[0]} scrolls and its heading goes with it`);
+      }
       const x = /(auto|scroll)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1;
       if (y || x) out.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} scrolls ${y ? 'vertically' : 'sideways'} (${el.scrollHeight}x${el.scrollWidth} in ${el.clientHeight}x${el.clientWidth})`);
     }
@@ -542,8 +584,8 @@ module.exports = async function ui(C) {
 
   await check('No page scroll and no stray scroll bars at 1366x640 on any page or dialog', async () => {
     const found = {};
-    // a list of 450 tags is meant to scroll inside its own panel; nothing else may
-    const look = async (where) => { found[where] = (await scrollProblems()).filter((x) => !(/big device/.test(where) && /^div\.tbv-tree-body scrolls vertically/.test(x))); };
+    // a list of tags is meant to scroll inside its own panel; nothing else may
+    const look = async (where) => { found[where] = (await scrollProblems()).filter((x) => !/^div\.tbv-tree-body scrolls vertically/.test(x)); };
     await goto('Dashboard'); await view.getByRole('heading', { name: 'Dashboard' }).waitFor(); await look('Dashboard');
     await pickDevice('UiDev'); await look('Devices');
     await view.getByRole('button', { name: 'Delete PLC File' }).click(); await pg.getByRole('dialog').waitFor(); await look('Devices: delete dialog');

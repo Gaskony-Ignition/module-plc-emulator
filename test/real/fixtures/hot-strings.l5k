@@ -1,0 +1,16 @@
+(* Hot-reload fixture: a structure with a STRING array member. Invented names only. *)
+
+IE_VER := 2.11;
+
+CONTROLLER HotCtl (ProcessorType := "1756-L83E")
+	DATATYPE LabelType (FamilyType := NoFamily)
+		DINT Id;
+		STRING Names[2];
+	END_DATATYPE
+
+	TAG
+		Lab : LabelType;
+		Reloaded_Tag : DINT (RADIX := Decimal) := 7;
+	END_TAG
+
+END_CONTROLLER

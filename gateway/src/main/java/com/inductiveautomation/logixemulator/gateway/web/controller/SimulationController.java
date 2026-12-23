@@ -296,7 +296,8 @@ public class SimulationController {
                     if (shown != null && shown.endsWith("]")) {
                         String base = shown.substring(0, shown.indexOf('['));
                         String dims = shown.substring(shown.indexOf('[') + 1, shown.length() - 1);
-                        String first = dims.contains(",") ? "[0,0]" : "[0]";
+                        // One index per dimension: a 3-D array's element is Cube[0,0,0], and Cube[0,0] is refused.
+                        String first = "[" + "0,".repeat(dims.split(",").length - 1) + "0]";
                         boolean expands = typeFolder(device, tagPath);
                         String example = tagPath + first + ("BOOL".equalsIgnoreCase(base) ? ".0" : "");
                         resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);

@@ -78,7 +78,7 @@ check in it.
 | Subscribe and receive simulated values | OPC UA | Subscribe: a client is pushed the values of a simulated tag… | opcua |
 | Write to a simulated tag from an OPC UA client | OPC UA | A write from an OPC UA client to a simulated tag is overwritten at the next tick… | opcua |
 | Simulation engine updates values each tick; a module write re-bases a simulated tag | Background job | Subscribe…; A value written through the module to a simulated tag becomes the baseline… | opcua |
-| Hot reload when the file changes on disk | Background job | Hot reload: changing the device file on disk… | opcua |
+| Hot reload when the file changes on disk | Background job | Hot reload: changing the device file on disk…; Hot reload, incremental…; Hot reload: a structure with a STRING array member… | opcua |
 | Open Dashboard, Devices, Tags, Simulation from the sidebar | Module page | Sidebar: each of the four views opens… | ui |
 | Collapse and expand the sidebar (button and Ctrl+B) | Module page | Sidebar: collapse and expand | ui |
 | Skip link | Module page | Skip link moves keyboard focus to the main content | ui |
@@ -107,7 +107,7 @@ check in it.
 | Simulation: Enable All, Disable All | Module page | Simulation: Enable All and Disable All… | ui |
 | Simulation: Start/Stop Global, Start/Stop Programs | Module page | Simulation: Start Programs / Start Global… | ui |
 | Simulation: stop one tag | Module page | Simulation: the stop button beside a simulated tag… | ui |
-| Every page and dialog at 1366x640: no page scroll, no stray scroll bars | Module page | No page scroll and no stray scroll bars at 1366x640… | ui |
+| Every page and dialog at 1366x640: no page scroll, no stray scroll bars, and the gateway's own content area does not scroll (the heading and column headings stay put; only the tag list and the simulation list scroll, inside their own panels) | Module page | No page scroll and no stray scroll bars at 1366x640… | ui |
 | Simulation: gateway refusal, unreachable gateway, Retry | Module page | Simulation: when the gateway refuses or cannot be reached… (the unreachable part aborts requests in the browser) | ui |
 
 ### Uncovered

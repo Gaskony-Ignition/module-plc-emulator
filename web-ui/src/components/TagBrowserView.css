@@ -749,7 +749,7 @@
   cursor: not-allowed;
 }
 
-.app-wrapper .tbv-btn-write {
+.app-wrapper .tbv-write-actions .tbv-btn-write {
   padding: 7px 18px;
   background: var(--accent-primary-bg);
   border: 1px solid var(--accent-primary-border);
@@ -762,12 +762,12 @@
   transition: background var(--transition-fast), border-color var(--transition-fast);
 }
 
-.app-wrapper .tbv-btn-write:hover:not(:disabled) {
+.app-wrapper .tbv-write-actions .tbv-btn-write:hover:not(:disabled) {
   background: var(--accent-primary-border);
   border-color: var(--accent-primary);
 }
 
-.app-wrapper .tbv-btn-write:disabled {
+.app-wrapper .tbv-write-actions .tbv-btn-write:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }

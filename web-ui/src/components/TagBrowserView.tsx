@@ -71,6 +71,8 @@ function tagIcon(dataType: string): string {
 }
 
 function formatValue(value: unknown, dataType: string): string {
+  // No node holds a whole array's value (elements are the nodes), so a row typed TYPE[n] has nothing to show.
+  if ((dataType || '').endsWith(']')) return '—'
   if (value === null || value === undefined || value === '') return '—'
   const dt = (dataType || '').toUpperCase()
   if (dt === 'BOOL' || dt === 'BOOLEAN') {

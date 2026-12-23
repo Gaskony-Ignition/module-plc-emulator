@@ -19,6 +19,12 @@ CONTROLLER TypesCtl (ProcessorType := "1756-L83E")
 		STRING Labels[2];
 	END_DATATYPE
 
+	DATATYPE GridType (FamilyType := NoFamily)
+		DINT Id;
+		BOOL Flags[32];
+		DINT Mat[2,3];
+	END_DATATYPE
+
 	DATATYPE PumpType (FamilyType := NoFamily)
 		DINT Speed;
 		REAL Flow;
@@ -44,11 +50,13 @@ CONTROLLER TypesCtl (ProcessorType := "1756-L83E")
 		Arr_DINT : DINT[4] (RADIX := Decimal) := [1,2,3,4];
 		Arr_REAL : REAL[3] (RADIX := Float);
 		Arr_2D : DINT[2,3] (RADIX := Decimal);
+		Cube : DINT[2,2,2] (RADIX := Decimal);
 		Msgs : STRING[2] (RADIX := ASCII);
 		Pumps : PumpType[3];
 		Pumps100 : PumpType[100];
 		Rack : RackType;
 		Holder : HolderType;
+		Grid : GridType;
 		ManyS : STRING[12];
 	END_TAG
 

@@ -15,6 +15,14 @@
   background: var(--bg-primary);
 }
 
+/* A long page scrolls inside this panel with its heading held at the top (the page's own scroll would take the heading away). */
+.app-wrapper .dm-view > .page-header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-dropdown);
+  background: var(--header-gradient), var(--bg-primary);
+}
+
 /* Header — gradient card matching other views */
 .app-wrapper .dm-header {
   display: flex;
