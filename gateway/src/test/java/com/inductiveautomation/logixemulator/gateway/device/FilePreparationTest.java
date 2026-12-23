@@ -381,7 +381,7 @@ class FilePreparationTest {
      * XXE-bearing {@code .l5x} was rejected by {@code L5XParser} on the FilePreparation
      * path. That path no longer exists: with L5X removed in 11.0.0 no XML parser is
      * reachable from any upload, so the XXE surface is gone rather than guarded.
-     * Parser-level XXE coverage is retained in {@code L5XParserTest}.
+     * The L5X reader that remains lives in src/test only and reads checked-in fixtures.
      */
     @Test
     @DisplayName("11.0.0: L5X is not a supported format - no parser is registered for .l5x "

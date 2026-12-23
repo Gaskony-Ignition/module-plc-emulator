@@ -5,7 +5,7 @@ All notable changes to the Logix PLC Emulator module will be documented in this 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [11.2.0] - 23/12/2026
+## [11.2.0] - 2026-12-23
 This is the last planned release. The module is narrowed to what it does (it serves the tag structure of an
 L5K export over OPC UA with simulated values; it runs no PLC logic) and frozen. See `docs/PROJECT_CHARTER.md`.
 

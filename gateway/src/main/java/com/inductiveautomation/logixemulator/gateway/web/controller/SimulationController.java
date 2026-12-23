@@ -15,6 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import jakarta.servlet.http.HttpServletResponse;
+import org.eclipse.milo.opcua.stack.core.types.builtin.unsigned.Unsigned;
 import java.util.Optional;
 
 /**
@@ -93,33 +94,66 @@ public class SimulationController {
     }
 
     /**
-     * Convert a string value to the appropriate type based on dataType.
+     * Convert text to the Java type whose OPC UA data type matches the Logix type, so a write never changes
+     * a node's type under the clients that read it. Anything that cannot be converted is refused with a
+     * message saying what to enter; nothing falls back to storing the raw text.
      */
     Object convertValue(String value, String dataType) {
         String type = dataType.toUpperCase();
-
+        String text = value.trim();
         try {
-            if (type.equals("BOOL") || type.equals("BOOLEAN")) {
-                return Boolean.parseBoolean(value) || value.equals("1") || value.equalsIgnoreCase("true");
-            } else if (type.equals("INT") || type.equals("SINT")) {
-                return Short.parseShort(value);
-            } else if (type.equals("DINT")) {
-                return Integer.parseInt(value);
-            } else if (type.equals("LINT")) {
-                return Long.parseLong(value);
-            } else if (type.equals("REAL") || type.equals("FLOAT")) {
-                return Float.parseFloat(value);
-            } else if (type.equals("LREAL") || type.equals("DOUBLE")) {
-                return Double.parseDouble(value);
+            switch (type) {
+                case "BOOL", "BOOLEAN" -> {
+                    if (text.equalsIgnoreCase("true") || text.equals("1")) {
+                        return Boolean.TRUE;
+                    }
+                    if (text.equalsIgnoreCase("false") || text.equals("0")) {
+                        return Boolean.FALSE;
+                    }
+                    throw new IllegalArgumentException("'" + value + "' is not a valid BOOL value. Enter true, false, 1 or 0.");
+                }
+                case "SINT" -> {
+                    return Byte.parseByte(text);
+                }
+                case "INT" -> {
+                    return Short.parseShort(text);
+                }
+                case "DINT" -> {
+                    return Integer.parseInt(text);
+                }
+                case "LINT" -> {
+                    return Long.parseLong(text);
+                }
+                case "USINT" -> {
+                    return Unsigned.ubyte(text);
+                }
+                case "UINT" -> {
+                    return Unsigned.ushort(text);
+                }
+                case "UDINT" -> {
+                    return Unsigned.uint(text);
+                }
+                case "ULINT" -> {
+                    return Unsigned.ulong(text);
+                }
+                case "REAL", "FLOAT" -> {
+                    return Float.parseFloat(text);
+                }
+                case "LREAL", "DOUBLE" -> {
+                    return Double.parseDouble(text);
+                }
+                case "STRING" -> {
+                    return value;
+                }
+                default -> throw new IllegalArgumentException("A " + type + " tag cannot be written from here. "
+                    + "Write one of its members (a single BOOL, number or STRING) instead.");
             }
         } catch (NumberFormatException e) {
             // Writing the raw text into a numeric node would change the node's type under every
             // client that reads it, so refuse and let the caller correct the value.
             throw new IllegalArgumentException("'" + value + "' is not a valid " + type
-                + " value. Enter a number in the range of " + type + " (for example 12.5 for REAL or 42 for DINT).", e);
+                + " value. Enter a number in the range of " + type + " (for example 42 for DINT or 12.5 for REAL).", e);
         }
-
-        return value;
     }
 
     private JSONObject validateDeviceName(String deviceName, HttpServletResponse resp) throws JSONException {

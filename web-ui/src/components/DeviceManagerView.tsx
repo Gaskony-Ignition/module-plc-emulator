@@ -174,7 +174,7 @@ function DeviceManagerView() {
       await loadDevices()
       setVersionsRefreshKey((k) => k + 1)
     } catch (err: unknown) {
-      setUploadError(messageOf(err, 'Upload failed. Try again; if it keeps failing, look for Logix PLC Emulator entries under Status > Logs on the gateway.'))
+      setUploadError(messageOf(err, 'Upload failed. Try again; if it keeps failing, look for Logix PLC Emulator entries under Diagnostics > Logs on the gateway.'))
     } finally {
       setUploading(false)
     }

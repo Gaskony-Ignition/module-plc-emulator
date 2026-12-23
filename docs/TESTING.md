@@ -27,7 +27,7 @@ if any check failed. `ONLY=rest,opcua npm test` runs some phases (`rest`, `opcua
 Ports can be changed with `GATEWAY_PORT` and `OPCUA_PORT`.
 
 The suite creates five extra Administrator users and one Operator user on the throwaway gateway: the
-module rate-limits changes per user (60 an hour), and the Operator proves the role gate.
+module rate-limits per user and the suite signs each phase in as its own, and the Operator proves the role gate.
 
 | File | Phase | What it drives |
 | --- | --- | --- |
@@ -52,10 +52,11 @@ check in it.
 | ------ | ------- | ----- | ----- |
 | Upload a PLC file to a device (`POST /upload?device=`) | REST | Upload an L5K to a device…; Upload refuses what it cannot use…; Upload honours the device Max File Size (MB) | rest |
 | List devices (`GET /devices`) and device status (`GET /device/:name/status`) | REST | A new device without a file waits for one and lists in /devices and /device/:name/status | rest |
-| Delete a device file (`DELETE /device/:name/delete`) | REST | Delete a device file: it leaves the disk… | rest |
+| Delete a device file (`DELETE /device/:name/delete`), then upload again | REST | Delete a device file: it leaves the disk… (browses the device before and after, checks the history stays on disk) | rest |
+| Upload history per file name | REST | Upload history is kept per file name… | rest |
 | List file versions (`GET /device/:name/versions`) and revert (`POST …/versions/revert`) | REST | List and revert file versions… | rest |
 | Tag tree, children and flat search (`GET /device/:name/tags`, `…/tags/children`) | REST | Tag tree, children and flat search return the device's tags | rest |
-| Live tag values (`GET /device/:name/tags/live`) | REST | Live values equal what an OPC UA client reads | rest |
+| Live tag values (`GET /device/:name/tags/live`), and its rate budget (a Live view polls every second) | REST | Live values are the server's current values…; The Live view's polling budget outlasts a day open… | rest |
 | List simulated tags (`GET /device/:name/tags/simulated`) and toggle one tag (`POST …/tag/simulate`) | REST | Simulate one tag… | rest |
 | Bulk simulation by scope (`POST …/simulation/scope`) | REST | Simulate by scope… | rest |
 | Bulk simulation, all tags (`POST …/simulation/all`) | REST | Simulate all…; Simulation routes refuse a device whose simulation setting is off… | rest |
@@ -73,6 +74,7 @@ check in it.
 | Read an emulated tag | OPC UA | Read: values and OPC UA data types follow the Logix types | opcua |
 | Write an emulated tag (writable, read-only) | OPC UA | Write from an OPC UA client…; A read-only tag … is not writable for an OPC UA client | opcua |
 | Subscribe and receive simulated values | OPC UA | Subscribe: a client is pushed the values of a simulated tag… | opcua |
+| Write to a simulated tag from an OPC UA client | OPC UA | A write from an OPC UA client to a simulated tag is overwritten at the next tick… | opcua |
 | Simulation engine updates values each tick; a module write re-bases a simulated tag | Background job | Subscribe…; A value written through the module to a simulated tag becomes the baseline… | opcua |
 | Hot reload when the file changes on disk | Background job | Hot reload: changing the device file on disk… | opcua |
 | Open Dashboard, Devices, Tags, Simulation from the sidebar | Module page | Sidebar: each of the four views opens… | ui |
@@ -90,7 +92,7 @@ check in it.
 | Devices: an upload the gateway refuses | Module page | Devices: an upload the gateway refuses… | ui |
 | Devices: Revert to a version (cancel, confirm) | Module page | Devices: File Versions lists the uploads and Revert… | ui |
 | Devices: Delete PLC File (Escape, cancel, confirm) | Module page | Devices: Delete PLC File asks first…; Devices: a device with no file has nothing to delete… | ui |
-| Tags: select a device, tree view, expand a folder | Module page | Tags: select a device, the tree shows… | ui |
+| Tags: select a device, tree view, expand a folder, Tree/Flat toggle | Module page | Tags: select a device, the tree shows…; Tags: flat view lists every tag… (Tree and Flat) | ui |
 | Tags: Load more | Module page | Tags: Load more pages a folder of 450 tags… | ui |
 | Tags: flat view and Search | Module page | Tags: flat view lists every tag… | ui |
 | Tags: Live on and off | Module page | Tags: Live shows the value a real client reads… | ui |
@@ -103,6 +105,7 @@ check in it.
 | Simulation: Enable All, Disable All | Module page | Simulation: Enable All and Disable All… | ui |
 | Simulation: Start/Stop Global, Start/Stop Programs | Module page | Simulation: Start Programs / Start Global… | ui |
 | Simulation: stop one tag | Module page | Simulation: the stop button beside a simulated tag… | ui |
+| Every page and dialog at 1366x640: no page scroll, no stray scroll bars | Module page | No page scroll and no stray scroll bars at 1366x640… | ui |
 | Simulation: gateway refusal, unreachable gateway, Retry | Module page | Simulation: when the gateway refuses or cannot be reached… (the unreachable part aborts requests in the browser) | ui |
 
 ### Uncovered
@@ -117,8 +120,8 @@ check in it.
 ## Break checks
 
 A check that cannot fail is worth nothing, so each new or changed check was run against a deliberately
-broken module and seen to fail, then the break was reverted. The breaks and the checks that caught them
-are recorded in the commit messages of the 11.2.0 work (search the log for "break-check").
+broken module and seen to fail, then the break was reverted. The breaks, and the checks that caught
+them, are listed in the message of the commit that records the full run (search the log for "break-check").
 
 ## Unit tests
 

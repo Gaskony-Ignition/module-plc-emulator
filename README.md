@@ -82,7 +82,7 @@ The screenshots are of a synthetic demo plant (`test/real/fixtures/demo-plant.l5
 | --- | --- |
 | Rockwell **L5K** | The Rockwell format. Text it cannot parse is refused with an error; it never substitutes demo tags. |
 | JSON | `{"controller": "...", "tags": [{"name", "type", "scope"}]}`. See `test/real/fixtures/plant.json`. |
-| CSV | A header row `name,type,initialValue,description`. See `test/real/fixtures/plant.csv`. |
+| CSV | One tag per line: `name,type,initialValue,description`. A first line starting `name`, `tag` or `tagname` is taken as a header and skipped; without one, every line is a tag. See `test/real/fixtures/plant.csv`. |
 
 ## REST routes
 

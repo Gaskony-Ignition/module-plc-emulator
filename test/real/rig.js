@@ -18,8 +18,13 @@ const IMAGE = process.env.IGNITION_IMAGE || 'inductiveautomation/ignition:8.3.10
 const HOME = '/usr/local/bin/ignition';
 const MODULE_ID = 'com.inductiveautomation.opcua.drivers.logixemulator';
 const NAME = process.env.GATEWAY_CONTAINER || 'logix-emulator-e2e';
-const HTTP_PORT = process.env.GATEWAY_PORT || '8088';
-const OPC_PORT = process.env.OPCUA_PORT || '62541';
+const net = require('node:net');
+// A free port unless one is asked for, so a run does not clash with a gateway already on 8088.
+const freePort = () => new Promise((resolve, reject) => {
+  const srv = net.createServer();
+  srv.once('error', reject);
+  srv.listen(0, '127.0.0.1', () => { const { port } = srv.address(); srv.close(() => resolve(String(port))); });
+});
 
 function sh(cmd, args, opts = {}) {
   const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 10 * 60 * 1000, ...opts });
@@ -67,6 +72,8 @@ async function commission(url) {
 // Brings a gateway up with the module installed, runs fn({url, opcUrl, password, exec}), removes it.
 // KEEP_GATEWAY=1 leaves it running afterwards (development only).
 async function withGateway(fn) {
+  const HTTP_PORT = process.env.GATEWAY_PORT || await freePort();
+  const OPC_PORT = process.env.OPCUA_PORT || await freePort();
   const url = `http://localhost:${HTTP_PORT}`;
   const password = crypto.randomBytes(15).toString('base64url'); // never written to a file or logged
   sh('docker', ['rm', '-f', NAME], { allowFail: true });
@@ -104,4 +111,4 @@ async function withGateway(fn) {
     if (!process.env.KEEP_GATEWAY) sh('docker', ['rm', '-f', NAME], { allowFail: true });
   }
 }
-module.exports = { withGateway, commission, exec, docker, sh, until, status, REPO, NAME, HOME, HTTP_PORT, OPC_PORT, MODULE_ID };
+module.exports = { withGateway, commission, exec, docker, sh, until, status, REPO, NAME, HOME, MODULE_ID };

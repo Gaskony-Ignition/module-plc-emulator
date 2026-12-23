@@ -56,6 +56,6 @@ signed-module installation, other gateway versions, other browsers, and the Desi
 
 1. Look at the device's **Status** on the module's Devices page: *Running*, *Ready - Waiting
    for file upload*, *Reloading* or *Error: ...*.
-2. Look at **Status → Logs** on the gateway and filter for `logixemulator`.
+2. Look at **Diagnostics → Logs** on the gateway and filter for `logixemulator`.
 3. An upload that fails says why in the page. An `.l5k` that is not a Studio 5000 export, a
    `.l5x`, and a file over the device's *Max File Size (MB)* are refused before anything changes.

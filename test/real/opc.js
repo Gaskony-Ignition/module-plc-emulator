@@ -11,7 +11,7 @@ async function withSession(opcUrl, user, password, fn) {
     securityMode: MessageSecurityMode.None,
     securityPolicy: SecurityPolicy.None,
     endpointMustExist: false,
-    connectionStrategy: { maxRetry: 2, initialDelay: 500, maxDelay: 2000 },
+    connectionStrategy: { maxRetry: 0 },
     requestedSessionTimeout: 60000,
   });
   await client.connect(opcUrl);

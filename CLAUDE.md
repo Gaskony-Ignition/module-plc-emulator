@@ -47,8 +47,6 @@ modules/ignition-module-plc-emulator/
 ignition-module-plc-emulator/
 ├── build.gradle.kts                 # Root build (io.ia.sdk.modl v0.5.0)
 ├── settings.gradle.kts              # Multi-module settings
-├── common/                          # Shared types (GD scope)
-├── designer/                        # Designer hook (D scope)
 ├── gateway/                         # Main implementation (G scope)
 │   └── src/main/java/com/inductiveautomation/logixemulator/gateway/
 │       ├── SimulatorModuleHook.java           # Module entry point
@@ -88,7 +86,7 @@ ignition-module-plc-emulator/
 - **Controller pattern**: DeviceController, TagController, SimulationController, SystemController
 - **FileUploadRoutes** is a thin router delegating to controllers
 - **Three rate limiters** (per-user/hour; see `RateLimiter` + `FileUploadRoutes`): file upload
-  (100/hr), reads (300/hr), writes (60/hr)
+  (100/hr), live-value and version reads (36,000/hr), writes (600/hr)
 - **Hot-reload**: Tag updates without device restart
 
 ## Module Dependencies

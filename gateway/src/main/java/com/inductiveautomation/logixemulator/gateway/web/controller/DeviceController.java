@@ -184,7 +184,7 @@ public class DeviceController {
         LogixEmulatorDevice device = deviceOpt.get();
         if (!deviceManager.saveFileToDevice(device, fileContent, filename)) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            return result.put("success", false).put("error", "The file could not be saved to the device settings. Look for Logix PLC Emulator errors under Status > Logs on the gateway, then try again.");
+            return result.put("success", false).put("error", "The file could not be saved to the device settings. Look for Logix PLC Emulator errors under Diagnostics > Logs on the gateway, then try again.");
         }
 
         // File is saved; now attempt to apply it (parse + address-space build). This can fail

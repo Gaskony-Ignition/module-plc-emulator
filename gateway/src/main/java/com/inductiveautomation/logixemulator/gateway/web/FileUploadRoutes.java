@@ -46,8 +46,10 @@ public class FileUploadRoutes {
         DeviceFileManager deviceManager = new DeviceFileManager(context, registry);
 
         RateLimiter rateLimiter      = new RateLimiter();
-        RateLimiter readRateLimiter  = new RateLimiter(300, 3000, java.util.concurrent.TimeUnit.HOURS.toMillis(1));
-        RateLimiter writeRateLimiter = new RateLimiter(60,  600,  java.util.concurrent.TimeUnit.HOURS.toMillis(1));
+        // Sized for real use: one Live tag view polls once a second (3,600 reads an hour), several tabs and people can
+        // share one account, and a script may change tags in bursts. Uploads stay at 100 an hour per user.
+        RateLimiter readRateLimiter  = new RateLimiter(36000, 100000, java.util.concurrent.TimeUnit.HOURS.toMillis(1));
+        RateLimiter writeRateLimiter = new RateLimiter(600, 6000, java.util.concurrent.TimeUnit.HOURS.toMillis(1));
 
         this.deviceController     = new DeviceController(deviceManager, registry, rateLimiter, writeRateLimiter);
         this.tagController        = new TagController(deviceManager, readRateLimiter);

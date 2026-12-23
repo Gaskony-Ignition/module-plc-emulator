@@ -40,7 +40,7 @@ describe('apiClient', () => {
     await expect(apiGet('/data/logixemulator/a')).rejects.toThrow('Simulation is disabled for this device.')
     await expect(apiGet('/data/logixemulator/b')).rejects.toThrow(/Administrator role is required.*Sign in as a gateway Administrator/)
     await expect(apiGet('/data/logixemulator/c')).rejects.toThrow(/Log in to the Gateway again/)
-    await expect(apiGet('/data/logixemulator/d')).rejects.toThrow(/HTTP 500 without saying why.*Status > Logs/)
+    await expect(apiGet('/data/logixemulator/d')).rejects.toThrow(/HTTP 500 without saying why.*Diagnostics > Logs/)
   })
 
   it('says the gateway could not be reached when the request itself fails', async () => {

@@ -2,6 +2,7 @@
 // what a person clicks. Results are read where they land: the file on the gateway's disk, the REST status, the
 // value a real OPC UA client reads. A toast or a label on the page is only ever the thing under test, never the proof.
 const { check, pass, until, setPhase, sleep } = require('./lib');
+const L = require('./lib');
 const K = require('./kit');
 
 const near = (a, b) => Math.abs(Number(a) - Number(b)) < 0.001;
@@ -69,10 +70,13 @@ module.exports = async function ui(C) {
   });
 
   await check('When the gateway says the session is gone, the page shows a login prompt that links to the gateway login', async () => {
-    const p2 = await U.ctx.newPage();
-    await p2.route('**/data/logixemulator/auth/check', (r) => r.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ authenticated: false }) }));
+    // a real second sign-in whose session is then ended: the page's own next health check (every 15 s) gets the gateway's 401
+    const gone = await L.session(C.url, 'admin', C.password, { width: 1366, height: 640 });
+    const p2 = gone.pg;
     await p2.goto(C.url + '/app/logix-connection-browser', { waitUntil: 'load' });
-    const heading = await p2.getByRole('heading', { name: 'Authentication Required' }).waitFor({ timeout: 20000 }).then(() => true, () => false);
+    await p2.locator('#main-content').getByRole('heading', { name: 'Dashboard' }).waitFor({ timeout: 30000 });
+    await gone.ctx.clearCookies();
+    const heading = await p2.getByRole('heading', { name: 'Authentication Required' }).waitFor({ timeout: 40000 }).then(() => true, () => false);
     const href = heading && await p2.getByRole('link', { name: 'Log In to Gateway' }).getAttribute('href');
     await p2.close();
     return pass(heading && href === '/web/login', JSON.stringify({ heading, href }));
@@ -139,7 +143,9 @@ module.exports = async function ui(C) {
     const chosen = await view.locator('.dm-upload-filename').innerText();
     await view.getByRole('button', { name: 'Clear' }).click();
     const cleared = !(await view.locator('.dm-upload-filename').isVisible());
-    return pass(/plant-b\.l5k/.test(chosen) && cleared && before === '' && (await K.statusOf(admin, 'UiDev')).fileName === 'ui.l5k', chosen);
+    const after = K.md5('UiDev.plant-b.l5k');
+    const status = await K.statusOf(admin, 'UiDev');
+    return pass(/plant-b\.l5k/.test(chosen) && cleared && before === '' && after === before && status.fileName === 'ui.l5k', JSON.stringify({ chosen, before, after, file: status.fileName }));
   });
 
   await check('Devices: dropping a file on the upload box chooses it, the same as the file picker', async () => {
@@ -252,6 +258,12 @@ module.exports = async function ui(C) {
 
   await check('Tags: flat view lists every tag with its path, and Search narrows it', async () => {
     await pickTagDevice('UiDev');
+    // Tree view first: folders; then Flat: leaf tags with their full paths
+    const treeFolders = await view.locator('.tbv-folder').count();
+    await view.getByTitle('Flat view').click();
+    await rowOf('Level_PV').waitFor();
+    await view.getByTitle('Tree view').click();
+    const treeBack = await view.locator('.tbv-folder', { hasText: 'Controller:Global' }).waitFor({ timeout: 5000 }).then(() => true, () => false);
     await view.getByTitle('Flat view').click();
     await rowOf('Level_PV').waitFor();
     const all = await view.locator('.tbv-tree-body .tbv-name-text').count();
@@ -261,7 +273,7 @@ module.exports = async function ui(C) {
     const hits = (await view.locator('.tbv-tree-body .tbv-name-text').allInnerTexts()).sort();
     const none = await (async () => { await pg.getByLabel('Search tags').fill('zzzz-no-such'); return view.getByText('No tags match your search').waitFor({ timeout: 10000 }).then(() => true, () => false); })();
     await pg.getByLabel('Search tags').fill('');
-    return pass(all === 10 && hits.every((h) => /count/i.test(h)) && hits.length === 3 && none, JSON.stringify({ all, hits, none }));
+    return pass(treeFolders === 2 && treeBack && all === 10 && hits.every((h) => /count/i.test(h)) && hits.length === 3 && none, JSON.stringify({ all, hits, none }));
   });
 
   await check('Tags: Live shows the value a real client reads, and keeps following a simulated tag; switching it off stops the updates', async () => {
@@ -270,9 +282,12 @@ module.exports = async function ui(C) {
     await rowOf('Sim_Ramp').waitFor();
     await rowOf('Level_PV').locator('.tbv-value').waitFor();
     await K.post(admin, '/device/UiDev/tag/simulate', { tagPath: 'Controller:Global/Sim_Ramp', enabled: true, pattern: 'ramp' });
+    // a value that differs from the export, set on the OPC UA server: what the row shows must be what a client reads
+    await K.opc(C, (o) => o.write(K.node('UiDev', 'Level_PV'), 33.25, 'Float'));
     await view.getByTitle('Enable live updates').click();
     await view.getByText('LIVE', { exact: true }).waitFor();
-    const lvl = await until(async () => (await rowOf('Level_PV').locator('.tbv-value').innerText()) === '12.50', 10000);
+    const want = (await read('UiDev', 'Level_PV')).value.toFixed(2);
+    const lvl = await until(async () => (await rowOf('Level_PV').locator('.tbv-value').innerText()) === want, 10000);
     const v1 = Number(await rowOf('Sim_Ramp').locator('.tbv-value').innerText());
     const moved = await until(async () => Number(await rowOf('Sim_Ramp').locator('.tbv-value').innerText()) !== v1, 10000);
     await view.getByTitle('Disable live updates').click();
@@ -280,7 +295,8 @@ module.exports = async function ui(C) {
     const s1 = await rowOf('Sim_Ramp').locator('.tbv-value').innerText(); await sleep(2500);
     const s2 = await rowOf('Sim_Ramp').locator('.tbv-value').innerText();
     await K.post(admin, '/device/UiDev/tag/simulate', { tagPath: 'Controller:Global/Sim_Ramp', enabled: false });
-    return pass(lvl && moved && s1 === s2, JSON.stringify({ lvl, v1, moved, s1, s2 }));
+    await K.opc(C, (o) => o.write(K.node('UiDev', 'Level_PV'), 12.5, 'Float'));
+    return pass(lvl && want === '33.25' && moved && s1 === s2, JSON.stringify({ want, lvl, v1, moved, s1, s2 }));
   });
 
   await check('Tags: Write opens a dialog; Cancel changes nothing, Write sets the value a real client then reads', async () => {
@@ -420,6 +436,43 @@ module.exports = async function ui(C) {
     await pg.getByRole('button', { name: 'Retry' }).click();
     const back = await card('UiDev').waitFor({ timeout: 15000 }).then(() => true, () => false);
     return pass(/Enable Simulation/.test(refused) && stillThere && down && back, JSON.stringify({ refused, stillThere, down, back }));
+  });
+
+  // ── nothing scrolls at 1366x640 ─────────────────────────────────────────────────────────────────────
+  // Whole-page scroll, and any scroll bar inside the module's page or one of its dialogs.
+  const scrollProblems = () => pg.evaluate(() => {
+    const out = [];
+    const se = document.scrollingElement;
+    if (se.scrollHeight > window.innerHeight + 1) out.push(`page scrolls (${se.scrollHeight} > ${window.innerHeight})`);
+    if (se.scrollWidth > window.innerWidth + 1) out.push(`page scrolls sideways (${se.scrollWidth} > ${window.innerWidth})`);
+    const roots = [...document.querySelectorAll('.app-wrapper, [role=dialog]')];
+    for (const r of roots) for (const el of [r, ...r.querySelectorAll('*')]) {
+      const cs = getComputedStyle(el);
+      const y = /(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1;
+      const x = /(auto|scroll)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1;
+      if (y || x) out.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} scrolls ${y ? 'vertically' : 'sideways'} (${el.scrollHeight}x${el.scrollWidth} in ${el.clientHeight}x${el.clientWidth})`);
+    }
+    return out;
+  });
+
+  await check('No page scroll and no stray scroll bars at 1366x640 on any page or dialog', async () => {
+    const found = {};
+    const look = async (where) => { found[where] = await scrollProblems(); };
+    await goto('Dashboard'); await view.getByRole('heading', { name: 'Dashboard' }).waitFor(); await look('Dashboard');
+    await pickDevice('UiDev'); await look('Devices');
+    await view.getByRole('button', { name: 'Delete PLC File' }).click(); await pg.getByRole('dialog').waitFor(); await look('Devices: delete dialog');
+    await pg.keyboard.press('Escape');
+    const rev = view.locator('.dm-versions-row').last().getByRole('button', { name: 'Revert' });
+    if (await rev.count()) { await rev.click(); await pg.getByRole('dialog').waitFor(); await look('Devices: revert dialog'); await pg.keyboard.press('Escape'); }
+    await pickTagDevice('UiDev'); await view.locator('.tbv-folder', { hasText: 'Controller:Global' }).click(); await rowOf('Level_PV').waitFor(); await look('Tags (tree, expanded)');
+    await view.getByTitle('Flat view').click(); await rowOf('Level_PV').waitFor(); await look('Tags (flat)');
+    await rowOf('Setpoint').getByTitle('Write value').click(); await pg.getByRole('dialog').waitFor(); await look('Tags: write dialog');
+    await pg.keyboard.press('Escape');
+    await openSimDevice('UiDev'); await card('UiDev').getByRole('button', { name: 'Enable All' }).waitFor(); await look('Simulation (device open)');
+    await card('UiDev').getByRole('button', { name: 'Enable All' }).click(); await card('UiDev').getByText(/tags simulating/).waitFor(); await look('Simulation (tags listed)');
+    await K.post(admin, '/device/UiDev/simulation/all', { enabled: false });
+    const bad = Object.entries(found).filter(([, v]) => v.length);
+    return pass(bad.length === 0, JSON.stringify(Object.fromEntries(bad)));
   });
 
   await K.dropDevice(admin, 'UiDev');

@@ -52,7 +52,7 @@ module.exports = async function config(C) {
     const dev = await until(() => K.deviceNamed(admin, NAME), 20000);
     await gotoList();
     // the grid fills the Driver column in once the driver's display name has loaded
-    const shown = await until(async () => { const t = await rowOf(NAME).innerText(); return /Logix PLC Emulator/.test(t) && t; }, 15000, 500) || await rowOf(NAME).innerText();
+    const shown = await until(async () => { const t = await rowOf(NAME).innerText(); return /Logix PLC Emulator/.test(t) && t; }, 15000, 500);
     return pass(res && res.config.profile.type === 'com.gaskony.logixemulator.LogixEmulator' && res.config.settings.parser.parserType === 'ROCKWELL'
       && dev && /Waiting for file upload/.test(dev.status) && /Logix PLC Emulator/.test(shown)
       && /ROCKWELL \(an L5K export from Studio 5000\), JSON or CSV/.test(form) && !/Connection Browser|Upload PLC File/.test(form)

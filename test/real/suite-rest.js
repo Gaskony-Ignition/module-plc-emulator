@@ -8,6 +8,9 @@ const G = require('./gateway');
 const A = K.fix('plant-a.l5k');
 const B = K.fix('plant-b.l5k');
 const near = (a, b) => Math.abs(Number(a) - Number(b)) < 0.001;
+const fs = require('node:fs');
+// the version this build says it is, read from the build file rather than guessed
+const BUILD_VERSION = /^version = "([^"]+)"/m.exec(fs.readFileSync(require('node:path').join(__dirname, '..', '..', 'build.gradle.kts'), 'utf8'))[1];
 
 module.exports = async function rest(C) {
   setPhase('rest');
@@ -28,7 +31,7 @@ module.exports = async function rest(C) {
       && ac.status === 401 && ac.json.authenticated === false
       && stats.status === 401
       && statsA.status === 200 && statsA.json.success === true && typeof statsA.json.cpuUsage === 'number'
-      && statsA.json.deviceCount >= 1 && /^11\./.test(statsA.json.moduleVersion),
+      && statsA.json.deviceCount >= 1 && statsA.json.moduleVersion === BUILD_VERSION,
     JSON.stringify({ h: h.json, st: st.json, ac: ac.status, anonStats: stats.status, stats: statsA.json }));
   });
 
@@ -109,11 +112,29 @@ module.exports = async function rest(C) {
     JSON.stringify([names(root), names(kids), names(flat), root.json.totalTags]));
   });
 
-  await check('Live values equal what an OPC UA client reads', async () => {
+  await check('Live values are the server\'s current values, not the file\'s: a value changed over OPC UA shows in /tags/live, and every live value equals an OPC UA read', async () => {
+    // change values on the OPC UA server first, so a route that returned the parsed file would disagree
+    await K.opc(C, async (o) => { await o.write(K.node(DEV, 'Batch_Count'), 7777, 'Int32'); await o.write(K.node(DEV, 'Pump_Run'), true, 'Boolean'); await o.write(K.node(DEV, 'Program:MainProgram.LocalCount'), 4242, 'Int32'); });
     const v = await K.live(admin, DEV);
-    const [batch, flag, local] = await K.opc(C, async (o) => [await o.read(K.node(DEV, 'Batch_Count')), await o.read(K.node(DEV, 'Pump_Run')), await o.read(K.node(DEV, 'Program:MainProgram.LocalCount'))]);
-    return pass(v['Controller:Global/Batch_Count'] === '7' && batch.value === 7 && v['Controller:Global/Pump_Run'] === 'false' && flag.value === false
-      && v['Programs/MainProgram/LocalCount'] === '100' && local.value === 100, JSON.stringify({ v, batch, flag, local }));
+    const reads = await K.opc(C, async (o) => {
+      const out = {};
+      for (const k of Object.keys(v)) {
+        const id = k.startsWith('Programs/') ? k.replace(/^Programs\/([^/]+)\//, 'Program:$1.') : k.replace('Controller:Global/', '');
+        out[k] = (await o.read(K.node(DEV, id))).value;
+      }
+      return out;
+    });
+    const differ = Object.keys(v).filter((k) => String(reads[k]) !== v[k]);
+    const written = { bc: v['Controller:Global/Batch_Count'], pr: v['Controller:Global/Pump_Run'], lc: v['Programs/MainProgram/LocalCount'] };
+    await K.opc(C, async (o) => { await o.write(K.node(DEV, 'Batch_Count'), 7, 'Int32'); await o.write(K.node(DEV, 'Pump_Run'), false, 'Boolean'); await o.write(K.node(DEV, 'Program:MainProgram.LocalCount'), 100, 'Int32'); });
+    return pass(Object.keys(v).length === 10 && differ.length === 0 && written.bc === '7777' && written.pr === 'true' && written.lc === '4242', JSON.stringify({ written, differ }));
+  });
+
+  await check('The Live view\'s polling budget outlasts a day open: 400 reads of /tags/live in a row are all answered (the old limit was 300 an hour)', async () => {
+    const codes = [];
+    for (let i = 0; i < 400; i++) codes.push((await K.get(admin, `/device/${DEV}/tags/live`)).status);
+    const bad = codes.filter((c) => c !== 200);
+    return pass(bad.length === 0, JSON.stringify({ n: codes.length, bad: [...new Set(bad)] }));
   });
 
   await check('Write a tag over REST: the OPC UA server returns the new value with its type kept', async () => {
@@ -198,25 +219,48 @@ module.exports = async function rest(C) {
     JSON.stringify({ vs, rev: rev && rev.json, onDisk: K.md5(`${DEV}.plant-a.l5k`), wantA: K.md5text(A), bad: bad.json }));
   });
 
-  await check('Delete a device file: it leaves the disk, the device waits for a file, its tags leave the OPC UA server', async () => {
+  await check('Delete a device file: it leaves the disk, the device waits for a file, its tags leave the OPC UA server (browse and read), and a new upload brings them back', async () => {
+    const browse = async () => (await K.opc(C, (o) => o.browseAll('ns=1;s=Devices'))).filter((n) => n.id.startsWith(`ns=1;s=[${DEV}]`));
+    const before = (await browse()).length;
+    const histBefore = K.lsStore(`versions/${DEV}`).length;
     const r = await K.del(admin, `/device/${DEV}/delete`);
     const s = await K.statusOf(admin, DEV);
     const tags = (await K.get(admin, `/device/${DEV}/tags?limit=5&depth=1`)).json;
     const gone = await K.opc(C, (o) => o.read(K.node(DEV, 'Level_PV')));
+    const afterNodes = await browse();
     const again = await K.del(admin, `/device/${DEV}/delete`);
-    return pass(r.status === 200 && r.json.success && K.md5(`${DEV}.plant-a.l5k`) === '' && s.hasFile === false && /Waiting for file upload/.test(s.status)
-      && tags.totalTags === 0 && gone.status === 'BadNodeIdUnknown' && again.status === 404,
-    JSON.stringify({ r: r.json, s, tags: tags.totalTags, gone, again: again.json }));
+    // history: the list is empty but the snapshots are still on disk
+    const vlist = (await K.get(admin, `/device/${DEV}/versions`)).json;
+    const histAfter = K.lsStore(`versions/${DEV}`).length;
+    const up = await K.upload(admin, DEV, 'plant-a.l5k', A);
+    const back = await until(async () => { const n = await browse(); return n.length > 1 && n; }, 20000);
+    return pass(before > 10 && r.status === 200 && r.json.success && K.md5(`${DEV}.plant-a.l5k`) === '' && s.hasFile === false && /Waiting for file upload/.test(s.status)
+      && tags.totalTags === 0 && gone.status === 'BadNodeIdUnknown' && afterNodes.length <= 1 && again.status === 404
+      && vlist.count === 0 && histBefore > 0 && histAfter === histBefore
+      && up.status === 200 && back && back.some((n) => n.id === `ns=1;s=[${DEV}]Level_PV`) && back.length === before,
+    JSON.stringify({ before, afterNodes: afterNodes.length, vlist: vlist.count, histBefore, histAfter, back: back && back.length }));
   });
 
-  await check('Mutating routes are rate limited per user: the 61st write inside the hour is refused with 429', async () => {
-    // plc-admin-limit is used for nothing else, so its hourly budget of 60 writes starts full
+  await check('Upload history is kept per file name: a new name starts its own list and the old name\'s snapshots stay on disk', async () => {
+    const names = (r) => (r.json.versions || []).map((v) => v.filename);
+    await K.upload(admin, DEV, 'one.l5k', A);
+    await K.upload(admin, DEV, 'one.l5k', A + '\n');
+    const one = names(await K.get(admin, `/device/${DEV}/versions`));
+    await K.upload(admin, DEV, 'two.l5k', B);
+    const two = names(await K.get(admin, `/device/${DEV}/versions`));
+    const disk = K.lsStore(`versions/${DEV}`);
+    return pass(one.length >= 3 && one.every((n) => n.startsWith(`${DEV}.one`)) && two.length === 2 && two.every((n) => n.startsWith(`${DEV}.two`))
+      && disk.some((f) => f.startsWith(`${DEV}.one_`)), JSON.stringify({ one, two, disk }));
+  });
+
+  await check('Mutating routes are rate limited per user: the 601st write inside the hour is refused with 429', async () => {
+    // plc-admin-limit is used for nothing else, so its hourly budget of 600 writes starts full
     const codes = [];
-    for (let i = 0; i < 61; i++) codes.push((await K.post(C.limited, `/device/${DEV}/simulation/all`, { enabled: false })).status);
+    for (let i = 0; i < 601; i++) codes.push((await K.post(C.limited, `/device/${DEV}/simulation/all`, { enabled: false })).status);
     const next = await K.post(C.limited, `/device/${DEV}/simulation/all`, { enabled: false });
     const other = await K.post(admin, `/device/${DEV}/simulation/all`, { enabled: false }); // another user is not affected (409: this device has no file now, which is not what is being tested)
-    return pass(codes.slice(0, 60).every((c) => c !== 429) && codes[60] === 429 && next.status === 429 && /Rate limit exceeded/.test(next.json.error) && other.status !== 429,
-      JSON.stringify({ first60: [...new Set(codes.slice(0, 60))], sixtyFirst: codes[60], next: next.json, other: other.status }));
+    return pass(codes.slice(0, 600).every((c) => c !== 429) && codes[600] === 429 && next.status === 429 && /Rate limit exceeded/.test(next.json.error) && other.status !== 429,
+      JSON.stringify({ first600: [...new Set(codes.slice(0, 600))], firstRefused: codes[600], next: next.json, other: other.status }));
   });
 
   await K.dropDevice(admin, DEV);

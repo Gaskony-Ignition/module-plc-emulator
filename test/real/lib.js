@@ -13,11 +13,12 @@ async function session(gw, user, password, viewport, deviceScaleFactor = 1) {
   const pg = await ctx.newPage();
   await pg.goto(gw + '/web/home', { waitUntil: 'load', timeout: 90000 });
   const no = pg.getByText('No thanks');
-  if (await no.isVisible({ timeout: 4000 }).catch(() => false)) await no.click();
+  // a fresh gateway shows this dialog once; later sessions do not
+  if (await no.waitFor({ timeout: 4000 }).then(() => true, (e) => { if (e.name !== 'TimeoutError') throw e; return false; })) await no.click();
   await pg.getByText('Log In').first().click();
   const u = pg.locator('input').first(); await u.waitFor({ timeout: 30000 }); await u.fill(user); await u.press('Enter');
   const p = pg.locator('input[type="password"]').first(); await p.waitFor({ timeout: 30000 }); await p.fill(password); await p.press('Enter');
-  await pg.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
+  await pg.waitForLoadState('networkidle', { timeout: 30000 });
   await pg.getByText('Log In').first().waitFor({ state: 'detached', timeout: 15000 });
   return { ctx, pg, user, gw };
 }

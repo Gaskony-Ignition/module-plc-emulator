@@ -58,7 +58,7 @@ export async function failureOf(res: Response): Promise<ApiError> {
   }
   if (detail) return new ApiError(detail, res.status)
   return new ApiError(
-    `The gateway answered HTTP ${res.status} without saying why. Look for Logix PLC Emulator entries under Status > Logs on the gateway, then try again.`,
+    `The gateway answered HTTP ${res.status} without saying why. Look for Logix PLC Emulator entries under Diagnostics > Logs on the gateway, then try again.`,
     res.status,
   )
 }

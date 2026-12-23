@@ -15,8 +15,9 @@ Each one is exercised by `test/real/suite-rest.js` against a real gateway ([TEST
 A caller without the role gets `403`. One without a session gets `401`. The module has no API
 keys: calls ride on the gateway's own login session (the browser's cookie).
 
-Changes are rate limited per user per hour: 100 uploads, 60 of everything else that changes
-state (delete, revert, write, simulate), 300 tag and version reads. Over the limit the answer
+Calls are rate limited per user per hour, and per client address: 100 uploads, 600 of everything else that changes
+state (delete, revert, write, simulate), and 36,000 of `GET /device/:name/tags/live` and `GET /device/:name/versions` (a Live view polls
+once a second, about 3,600 an hour). The other reads and the public routes are not limited. Over the limit the answer
 is `429` with `{"success": false, "error": "Rate limit exceeded"}`.
 
 Errors are JSON: `{"success": false, "error": "<what went wrong>"}`, sometimes with a `hint`.

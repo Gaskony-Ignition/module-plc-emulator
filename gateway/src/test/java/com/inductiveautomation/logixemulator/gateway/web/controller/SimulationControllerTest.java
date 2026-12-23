@@ -166,9 +166,11 @@ class SimulationControllerTest {
     }
 
     @Test
-    @DisplayName("convertValue() returns String for unknown data type")
+    @DisplayName("convertValue() refuses a type it cannot write, instead of storing text")
     void testConvertValueUnknownType() {
-        assertThat(controller.convertValue("hello", "UNKNOWN")).isEqualTo("hello");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.convertValue("hello", "UNKNOWN"))
+            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("cannot be written from here");
+        assertThat(controller.convertValue("hello", "STRING")).isEqualTo("hello");
     }
 
     @Test
@@ -179,6 +181,25 @@ class SimulationControllerTest {
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("'abc' is not a valid DINT value")
             .hasMessageContaining("Enter a number");
+    }
+
+    @Test
+    @DisplayName("convertValue() refuses text for BOOL and out-of-range numbers, and keeps each Logix type's OPC UA type")
+    void testConvertValueStrict() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.convertValue("abc", "BOOL"))
+            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("true, false, 1 or 0");
+        assertThat(controller.convertValue("1", "BOOL")).isEqualTo(Boolean.TRUE);
+        assertThat(controller.convertValue("FALSE", "BOOL")).isEqualTo(Boolean.FALSE);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.convertValue("300", "SINT"))
+            .isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.convertValue("-1", "USINT"))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThat(controller.convertValue("7", "SINT")).isEqualTo((byte) 7);
+        assertThat(controller.convertValue("7", "INT")).isEqualTo((short) 7);
+        assertThat(controller.convertValue("200", "USINT")).isEqualTo(
+            org.eclipse.milo.opcua.stack.core.types.builtin.unsigned.Unsigned.ubyte(200));
+        assertThat(controller.convertValue("4000000000", "UDINT")).isEqualTo(
+            org.eclipse.milo.opcua.stack.core.types.builtin.unsigned.Unsigned.uint(4000000000L));
     }
 
     // -------------------------------------------------------------------------

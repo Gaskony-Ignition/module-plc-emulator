@@ -90,6 +90,16 @@ module.exports = async function opcua(C) {
     return pass(w.status === 200 && v >= 500000 && v < 500100, `value after writing 500000: ${v}`);
   });
 
+  await check('A write from an OPC UA client to a simulated tag is overwritten at the next tick (only a write through the module re-bases it)', async () => {
+    await K.post(admin, `/device/${SIM}/tag/simulate`, { tagPath: 'Controller:Global/Sim_Ramp', enabled: true, pattern: 'ramp' });
+    await K.post(admin, `/device/${SIM}/tag/write`, { tagPath: 'Controller:Global/Sim_Ramp', value: '10', dataType: 'DINT' });
+    const wrote = await K.opc(C, (o) => o.write(K.node(SIM, 'Sim_Ramp'), 900000, 'Int32'));
+    await sleep(2000);
+    const v = (await K.opc(C, (o) => o.read(K.node(SIM, 'Sim_Ramp')))).value;
+    await K.post(admin, `/device/${SIM}/tag/simulate`, { tagPath: 'Controller:Global/Sim_Ramp', enabled: false });
+    return pass(wrote === 'Good' && v < 900000, `wrote 900000 over OPC UA, read ${v} two seconds later`);
+  });
+
   // ── hot reload ─────────────────────────────────────────────────────────────────────────────────────────
   await check('Hot reload: changing the device file on disk adds and removes tags on the OPC UA server without a restart', async () => {
     const hasTag = (o, t) => o.read(K.node(SIM, t)).then((r) => r.status === 'Good');
