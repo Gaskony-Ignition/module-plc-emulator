@@ -23,6 +23,17 @@ async function session(gw, user, password, viewport, deviceScaleFactor = 1) {
   return { ctx, pg, user, gw };
 }
 
+// Transport only: a connection the gateway reset before any answer is opened again (up to 3 times). An HTTP answer,
+// whatever its status, is never retried, and no assertion is.
+async function transport(fn) {
+  for (let i = 0; ; i++) {
+    try { return await fn(); } catch (e) {
+      if (i >= 3 || !/ECONNRESET|socket hang up/.test(String(e.message))) throw e;
+      await sleep(300);
+    }
+  }
+}
+
 // An HTTP call as a signed-in session. Mutating module routes want X-Requested-With.
 async function call(s, method, url, body, headers = {}) {
   const opts = { method, headers: { 'X-Requested-With': 'XMLHttpRequest', ...headers }, timeout: 60000, failOnStatusCode: false };
@@ -31,7 +42,7 @@ async function call(s, method, url, body, headers = {}) {
     opts.data = raw ? body : JSON.stringify(body);
     if (!raw) opts.headers['Content-Type'] = 'application/json';
   }
-  const r = await s.ctx.request.fetch(s.gw + url, opts);
+  const r = await transport(() => s.ctx.request.fetch(s.gw + url, opts));
   const text = await r.text();
   let json = {};
   try { json = JSON.parse(text); } catch (e) { /* not JSON */ }
@@ -63,4 +74,4 @@ async function check(name, fn) {
 }
 const pass = (cond, detail) => ({ pass: !!cond, detail });
 
-module.exports = { sleep, session, call, until, check, pass, rows, setPhase, close: async () => { if (browser) await browser.close(); } };
+module.exports = { transport, sleep, session, call, until, check, pass, rows, setPhase, close: async () => { if (browser) await browser.close(); } };

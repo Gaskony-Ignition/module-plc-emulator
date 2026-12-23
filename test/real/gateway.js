@@ -1,6 +1,6 @@
 // Talking to the gateway's own platform API (config resources) and preparing it for the suite.
 const crypto = require('node:crypto');
-const { sleep, call } = require('./lib');
+const { sleep, call, transport } = require('./lib');
 const { exec, HOME } = require('./rig');
 
 const TYPE_ID = 'com.gaskony.logixemulator.LogixEmulator';
@@ -9,17 +9,18 @@ const CORE = `${HOME}/data/config/resources/core`;
 
 // The platform's CSRF token, from the session the web app reads it from.
 async function token(s) {
-  const j = await (await s.ctx.request.get(s.gw + '/data/app/session')).json();
+  const j = await transport(async () => (await s.ctx.request.get(s.gw + '/data/app/session')).json());
   const t = j.csrfToken || (j.userPayload && j.userPayload.csrfToken);
   if (!t) throw new Error('no CSRF token in /data/app/session: ' + Object.keys(j));
   return t;
 }
 async function plat(s, method, path, body) {
-  const r = await s.ctx.request.fetch(s.gw + '/data/api/v1' + path, {
+  const tok = await token(s);
+  const r = await transport(() => s.ctx.request.fetch(s.gw + '/data/api/v1' + path, {
     method, failOnStatusCode: false, timeout: 60000,
-    headers: { 'X-CSRF-Token': await token(s), 'Content-Type': 'application/json' },
+    headers: { 'X-CSRF-Token': tok, 'Content-Type': 'application/json' },
     data: body === undefined ? undefined : JSON.stringify(body),
-  });
+  }));
   const text = await r.text();
   let json = {};
   try { json = JSON.parse(text); } catch (e) { /* not JSON */ }

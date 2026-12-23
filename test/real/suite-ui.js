@@ -226,6 +226,7 @@ module.exports = async function ui(C) {
 
   await check('Devices: a device with no file has nothing to delete, and the empty-device list explains how to add one', async () => {
     await pickDevice('UiEmpty');
+    await view.getByText('No file loaded').waitFor({ timeout: 10000 });
     const disabled = await view.getByRole('button', { name: 'Delete PLC File' }).isDisabled();
     const info = await view.locator('.dm-device-info').innerText();
     return pass(disabled && /No file loaded/.test(info), info.replace(/\n/g, ' | '));
