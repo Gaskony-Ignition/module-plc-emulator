@@ -2,8 +2,7 @@
 
 An Ignition 8.3 module that reads a Rockwell Logix program export (an **L5K file**
 from Studio 5000) and serves its **tag structure over OPC UA**, with
-Logix-style addresses and **simulated values**. It exists so an Ignition project
-can be built and tested against the exact tags of a PLC you cannot connect to.
+Logix-style addresses and **simulated values**.
 
 > **Not an Inductive Automation product, and not supported by Inductive Automation.** Independent work, largely built with AI tools and tested on one gateway version (8.3.10). Fork and review it before it goes near production. [NOTICE.md](NOTICE.md) says more.
 
@@ -11,6 +10,19 @@ can be built and tested against the exact tags of a PLC you cannot connect to.
 > here and frozen it: it gets security fixes and fixes for broken workflows, not new
 > features. [docs/PROJECT_CHARTER.md](docs/PROJECT_CHARTER.md) lists what will
 > never be built.
+
+## Why this exists
+
+Ignition developers and integrators often need realistic tags before, or without, the PLC: building a project ahead of commissioning, demonstrating, or testing a binding or script. This module serves the exact tags of a PLC you cannot connect to, from its L5K export, so you can build and test against the real tag tree and check it still works when the device is swapped for the real one. It does not reproduce the PLC's behaviour; if you need that, use a PLC.
+
+## What it looks like
+
+The screenshots are of a synthetic demo plant (`test/real/fixtures/demo-plant.l5k`: generic pumps, valves and tanks, 392 tags) on an 8.3.10 gateway, recaptured by `test/real/screenshots.js`. `Packaging_PLC` was given a truncated export, so it shows an error and has no tags.
+
+![Dashboard](docs/images/connection-browser-dashboard.png)
+![Tag Browser](docs/images/tag-browser-live-tree.png)
+![Simulation](docs/images/simulation-control.png)
+![The device under Connections → Devices → Connections](docs/images/opc-device-connections.png)
 
 ## What it does
 
@@ -23,25 +35,6 @@ can be built and tested against the exact tags of a PLC you cannot connect to.
 - Gives each tag a value: the initial value in the export for single tags, then
   whatever you write, or a **simulated** pattern (ramp, sine, random, toggle or static).
 - Reloads the tags when the file changes on disk or when you upload a new one.
-
-## What it does not do
-
-- **It does not run PLC logic.** No ladder, structured text or function blocks are
-  executed. Nothing in the program changes a tag; only you (a write) and the
-  simulation do.
-- It is not a controller on the network: no EtherNet/IP or CIP. Ignition reaches it
-  through OPC UA only.
-- Initial values come from the export for single tags only. Array elements and
-  the members of structures (UDTs, AOIs, TIMERs and so on) start at 0, false or empty.
-- Only **L5K** is read for Rockwell programs. A `.l5x` upload is refused with a
-  message asking for an L5K export.
-
-## Who it is for
-
-Ignition developers and integrators who need realistic tags before, or without,
-the PLC: building a project ahead of commissioning, demonstrating, or testing a
-binding or script against the real tag tree and checking it still works when the
-device is swapped for the real one. If you need the PLC's *behaviour*, use a PLC.
 
 ## How to use it
 
@@ -60,7 +53,7 @@ device is swapped for the real one. If you need the PLC's *behaviour*, use a PLC
 
 Writing to the module needs the gateway **Administrator** role; looking needs any signed-in user.
 
-## The module's page
+### The module's page
 
 Connections → Logix PLC Emulator → Devices (also `/app/logix-connection-browser`).
 
@@ -69,12 +62,17 @@ Connections → Logix PLC Emulator → Devices (also `/app/logix-connection-brow
 - **Tags**: tree or flat view of a device's tags, search, live values, write a value, start or stop simulation of one tag, copy a tag's path.
 - **Simulation**: start or stop simulation for every tag, for the controller tags or for the program tags, or one tag at a time.
 
-The screenshots are of a synthetic demo plant (`test/real/fixtures/demo-plant.l5k`: generic pumps, valves and tanks, 392 tags) on an 8.3.10 gateway, recaptured by `test/real/screenshots.js`. `Packaging_PLC` was given a truncated export, so it shows an error and has no tags.
+## What it does not do
 
-![Dashboard](docs/images/connection-browser-dashboard.png)
-![Tag Browser](docs/images/tag-browser-live-tree.png)
-![Simulation](docs/images/simulation-control.png)
-![The device under Connections → Devices → Connections](docs/images/opc-device-connections.png)
+- **It does not run PLC logic.** No ladder, structured text or function blocks are
+  executed. Nothing in the program changes a tag; only you (a write) and the
+  simulation do.
+- It is not a controller on the network: no EtherNet/IP or CIP. Ignition reaches it
+  through OPC UA only.
+- Initial values come from the export for single tags only. Array elements and
+  the members of structures (UDTs, AOIs, TIMERs and so on) start at 0, false or empty.
+- Only **L5K** is read for Rockwell programs. A `.l5x` upload is refused with a
+  message asking for an L5K export.
 
 ## Formats
 
