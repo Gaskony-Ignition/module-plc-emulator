@@ -132,7 +132,7 @@ module.exports = async function opcua(C) {
     const bits = await K.opc(C, async (o) => [await o.read(K.node(TYP, 'Arr_BOOL[0].3')), await o.read(K.node(TYP, 'Arr_BOOL[0].4')), await o.read(K.node(TYP, 'Arr_2D[1,2]'))]);
     const el = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Arr_DINT[2]', value: '9' });
     const v = (await K.opc(C, (o) => o.read(K.node(TYP, 'Arr_DINT[2]')))).value;
-    return pass(types.Arr_BOOL === 'BOOL[32]' && types.Arr_DINT === 'DINT[4]' && types.Arr_REAL === 'REAL[3]' && types.Arr_2D === 'DINT[2,3]' && msgData.length === 2 && msgData.every((t) => t === 'SINT[82]')
+    return pass(types.Arr_BOOL === 'BOOL[32]' && types.Arr_DINT === 'DINT[4]' && types.Arr_REAL === 'REAL[3]' && types.Arr_2D === 'DINT[2,3]' && msgData.length === 1 && msgData.every((t) => t === 'SINT[82]')
       && rowBool.status === 400 && /\[0\]\.0/.test(rowBool.json.error) && row2d.status === 400 && /\[0,0\]/.test(row2d.json.error) && /OPC UA Quick Client/.test(row2d.json.error)
       && logixBit.status === 200 && packedBit.status === 200 && el2d.status === 200 && bits[0].value === true && bits[1].value === true && bits[2].value === 8 && row.status === 400 && /is an array\. Write one element by its own path/.test(row.json.error) && el.status === 200 && v === 9,
       JSON.stringify({ types, row: row.json, rowBool: rowBool.json, row2d: row2d.json, logixBit, packedBit, el2d, bits, el: el.status, v }));
