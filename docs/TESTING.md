@@ -51,7 +51,7 @@ Whether the gateway accepts the `modules.json` entry is for the first release ru
 Run it as an ordinary user who can use Docker (a member of the `docker` group). The harness writes nothing to the host from a
 container: there are no bind mounts, and files are read out of the container with `docker exec … cat`, not `docker cp`, so no file
 is created owned by root or by the gateway's user. `npm install` and Playwright's browser download are the only other writers, and they
-run as the caller. Checked by running the whole suite as a non-root user and listing every root-owned file that appeared (none came from the harness).
+run as the caller. Checked by running the whole suite as a non-root user and listing every root-owned file that appeared (no file came from the harness).
 That run used the unsigned build: the harness has the same host-side behaviour on both routes.
 
 The suite creates five extra Administrator users and one Operator user on the throwaway gateway: the
@@ -73,77 +73,92 @@ waiting for something that happens in the background (a reload, a simulation tic
 
 ## Action inventory
 
-Everything a person or a caller can do. *Suite* is the file in `test/real`; *Check* is the title of the
-check in it.
+Everything a person or a caller can do. *Test* is the file in `test/real` that holds the check, then the title of the check.
 
-| Action | Surface | Check | Suite |
-| ------ | ------- | ----- | ----- |
-| Upload a PLC file to a device (`POST /upload?device=`) | REST | Upload an L5K to a device…; Upload refuses what it cannot use…; Upload honours the device Max File Size (MB) | rest |
-| List devices (`GET /devices`) and device status (`GET /device/:name/status`) | REST | A new device without a file waits for one and lists in /devices and /device/:name/status | rest |
-| Delete a device file (`DELETE /device/:name/delete`), then upload again | REST | Delete a device file: it leaves the disk… (browses the device before and after, checks the history stays on disk) | rest |
-| Upload history per file name | REST | Upload history is kept per file name… | rest |
-| List file versions (`GET /device/:name/versions`) and revert (`POST …/versions/revert`) | REST | List and revert file versions… | rest |
-| Tag tree, children and flat search (`GET /device/:name/tags`, `…/tags/children`) | REST | Tag tree, children and flat search return the device's tags | rest |
-| Live tag values (`GET /device/:name/tags/live`), and its rate budget (a Live view polls every second) | REST | Live values are the server's current values…; The Live view's polling budget outlasts a day open… | rest |
-| List simulated tags (`GET /device/:name/tags/simulated`) and toggle one tag (`POST …/tag/simulate`) | REST | Simulate one tag… | rest |
-| Bulk simulation by scope (`POST …/simulation/scope`) | REST | Simulate by scope… | rest |
-| Bulk simulation, all tags (`POST …/simulation/all`) | REST | Simulate all…; Simulation routes refuse a device whose simulation setting is off… | rest |
-| Write a tag value (`POST …/tag/write`) | REST | Write a tag over REST…; Write refuses a read-only tag (403) and text that is not a number (400)… | rest |
-| System stats (`GET /system/stats`) | REST | Health, auth status and auth check answer without signing in; stats need a session | rest |
-| Health, auth status, auth check (public) | REST | Health, auth status and auth check answer…; Signed in, auth status and auth check report the session | rest |
-| Role gate: Operator may read, may not change | REST | Operator role… | rest |
-| Rate limit on changes (429) | REST | Mutating routes are rate limited per user… | rest |
-| Create a device (Connections → Devices → Connections → Create Device Connection) | Gateway page | Create a device on Connections > Devices > Connections… | config |
-| Edit a device: parser type, auto-reload, reload interval, Max File Size (MB) | Gateway page | Edit a device: Parser Type, Auto-reload… | config |
-| Edit a device: simulation settings (enable, update interval, default pattern) | Gateway page | Edit a device: Enable Simulation… ; A bad Update Interval is refused… | config |
-| Give a device file content through its configuration (L5K, JSON, CSV) | Platform config API | A file given to the device through its configuration… | config |
-| Disable, enable, delete a device | Gateway page | Disable, enable and delete a device on the Connections page… | config |
-| Browse a device's tree from an OPC UA client | OPC UA | Browse: a device made from an L5K export…; The Tag Browser's tags and the live values match the OPC UA server node for node | opcua |
-| Read an emulated tag | OPC UA | Read: values and OPC UA data types follow the Logix types | opcua |
-| Write an emulated tag (writable, read-only) | OPC UA | Write from an OPC UA client…; A read-only tag … is not writable for an OPC UA client | opcua |
-| Subscribe and receive simulated values | OPC UA | Subscribe: a client is pushed the values of a simulated tag… | opcua |
-| Write to a simulated tag from an OPC UA client | OPC UA | A write from an OPC UA client to a simulated tag is overwritten at the next tick… | opcua |
-| Simulation engine updates values each tick; a module write re-bases a simulated tag | Background job | Subscribe…; A value written through the module to a simulated tag becomes the baseline… | opcua |
-| Hot reload when the file changes on disk | Background job | Hot reload: changing the device file on disk…; Hot reload, incremental…; Hot reload: a structure with a STRING array member… (a new structure is built by the full rebuild; the value-only diff of those elements is `IncrementalAddressSpaceUpdaterTest`, JUnit) | opcua |
-| Open Dashboard, Devices, Tags, Simulation from the sidebar | Module page | Sidebar: each of the four views opens… | ui |
-| Collapse and expand the sidebar (button and Ctrl+B) | Module page | Sidebar: collapse and expand | ui |
-| Skip link | Module page | Skip link moves keyboard focus to the main content | ui |
-| Status bar counts | Module page | Status bar shows the gateway's device and simulating counts | ui |
-| Session ended: login prompt and link | Module page | When the gateway says the session is gone… | ui |
-| Dashboard: counts, View Devices, Browse Tags | Module page | Dashboard: the counts match the gateway… | ui |
-| Dashboard: error message and Retry | Module page | Dashboard: when the gateway cannot be reached… (requests are aborted in the browser) | ui |
-| Devices: refresh, select a device | Module page | Devices: refresh and select a device… | ui |
-| Devices: hide and show the upload panel | Module page | Devices: the upload panel hides and shows | ui |
-| Devices: choose a file, Clear | Module page | Devices: choose a file and Clear drops it… | ui |
-| Devices: drop a file on the upload box | Module page | Devices: dropping a file on the upload box… | ui |
-| Devices: Upload | Module page | Devices: Upload applies the chosen file… | ui |
-| Devices: an upload the gateway refuses | Module page | Devices: an upload the gateway refuses… | ui |
-| Devices: Revert to a version (cancel, confirm) | Module page | Devices: File Versions lists the uploads and Revert… | ui |
-| Devices: Delete PLC File (Escape, cancel, confirm) | Module page | Devices: Delete PLC File asks first…; Devices: a device with no file has nothing to delete… | ui |
-| Tags: select a device, tree view, expand a folder, Tree/Flat toggle | Module page | Tags: select a device, the tree shows…; Tags: flat view lists every tag… (Tree and Flat) | ui |
-| Tags: Load more | Module page | Tags: Load more pages a folder of 450 tags… | ui |
-| Tags: flat view and Search | Module page | Tags: flat view lists every tag… | ui |
-| Tags: Live on and off | Module page | Tags: Live shows the value a real client reads… | ui |
-| Tags: Write (open, cancel, confirm) | Module page | Tags: Write opens a dialog… | ui |
-| Tags: a write the gateway refuses | Module page | Tags: a write the gateway refuses stays open… | ui |
-| Tags: simulate one tag (lightning button) | Module page | Tags: the lightning button starts and stops simulation… | ui |
-| Tags: Copy path | Module page | Tags: Copy path puts the tag path on the clipboard | ui |
-| Tags: Refresh | Module page | Tags: Refresh picks up a change made outside the page | ui |
-| Simulation: device list, refresh, switched-off notice | Module page | Simulation: devices list with their state… | ui |
-| Simulation: Enable All, Disable All | Module page | Simulation: Enable All and Disable All… | ui |
-| Simulation: Start/Stop Global, Start/Stop Programs | Module page | Simulation: Start Programs / Start Global… | ui |
-| Simulation: stop one tag | Module page | Simulation: the stop button beside a simulated tag… | ui |
-| Every page and dialog at 1366x640: the gateway's own content area never scrolls and no page scrolls sideways. Dashboard fits. Tags: the tag list is the one scroller, with the heading, picker, search, view toggle and column headings fixed above it. Devices and Simulation: the part under the heading is the one scroller (`.view-body`) and the heading sits flush above it, fully visible; Devices' file-version history grows by a row per kept upload, so it cannot always fit. At most one scroller per page and none inside another; dialogs have none || Module page | No page scroll and no stray scroll bars at 1366x640… | ui |
-| Simulation: gateway refusal, unreachable gateway, Retry | Module page | Simulation: when the gateway refuses or cannot be reached… (the unreachable part aborts requests in the browser) | ui |
+| Action | Surface | Test | Suite |
+| ------ | ------- | ---- | ----- |
+| Upload a PLC file to a device (`POST /upload?device=`) | REST | `test/real/suite-rest.js` Upload an L5K to a device…; Upload refuses what it cannot use…; Upload honours the device Max File Size (MB) | real |
+| List devices (`GET /devices`) and device status (`GET /device/:name/status`) | REST | `test/real/suite-rest.js` A new device without a file waits for one and lists in /devices and /device/:name/status | real |
+| Delete a device file (`DELETE /device/:name/delete`), then upload again | REST | `test/real/suite-rest.js` Delete a device file: it leaves the disk… (browses the device before and after, checks the history stays on disk) | real |
+| Upload history per file name | REST | `test/real/suite-rest.js` Upload history is kept per file name… | real |
+| List file versions (`GET /device/:name/versions`) and revert (`POST …/versions/revert`) | REST | `test/real/suite-rest.js` List and revert file versions… | real |
+| Tag tree, children and flat search (`GET /device/:name/tags`, `…/tags/children`) | REST | `test/real/suite-rest.js` Tag tree, children and flat search return the device's tags | real |
+| Live tag values (`GET /device/:name/tags/live`), and its rate budget (a Live view polls every second) | REST | `test/real/suite-rest.js` Live values are the server's current values…; The Live view's polling budget outlasts a day open… | real |
+| List simulated tags (`GET /device/:name/tags/simulated`) and toggle one tag (`POST …/tag/simulate`) | REST | `test/real/suite-rest.js` Simulate one tag… | real |
+| Bulk simulation by scope (`POST …/simulation/scope`) | REST | `test/real/suite-rest.js` Simulate by scope… | real |
+| Bulk simulation, all tags (`POST …/simulation/all`) | REST | `test/real/suite-rest.js` Simulate all…; Simulation routes refuse a device whose simulation setting is off… | real |
+| Write a tag value (`POST …/tag/write`) | REST | `test/real/suite-rest.js` Write a tag over REST…; Write refuses a read-only tag (403) and text that is not a number (400)… | real |
+| System stats (`GET /system/stats`) | REST | `test/real/suite-rest.js` Health, auth status and auth check answer without signing in; stats need a session | real |
+| Health, auth status, auth check (public) | REST | `test/real/suite-rest.js` Health, auth status and auth check answer…; Signed in, auth status and auth check report the session | real |
+| Role gate: Operator may read, may not change | REST | `test/real/suite-rest.js` Operator role… | real |
+| Rate limit on changes (429) | REST | `test/real/suite-rest.js` Mutating routes are rate limited per user… | real |
+| Create a device (Connections → Devices → Connections → Create Device Connection) | Gateway page | `test/real/suite-config.js` Create a device on Connections > Devices > Connections… | real |
+| Edit a device: parser type, auto-reload, reload interval, Max File Size (MB) | Gateway page | `test/real/suite-config.js` Edit a device: Parser Type, Auto-reload… | real |
+| Edit a device: simulation settings (enable, update interval, default pattern) | Gateway page | `test/real/suite-config.js` Edit a device: Enable Simulation… ; A bad Update Interval is refused… | real |
+| Give a device file content through its configuration (L5K, JSON, CSV) | Platform config API | `test/real/suite-config.js` A file given to the device through its configuration… | real |
+| Disable, enable, delete a device | Gateway page | `test/real/suite-config.js` Disable, enable and delete a device on the Connections page… | real |
+| Browse a device's tree from an OPC UA client | OPC UA | `test/real/suite-opcua.js` Browse: a device made from an L5K export…; The Tag Browser's tags and the live values match the OPC UA server node for node | real |
+| Read an emulated tag | OPC UA | `test/real/suite-opcua.js` Read: values and OPC UA data types follow the Logix types | real |
+| Write an emulated tag (writable, read-only) | OPC UA | `test/real/suite-opcua.js` Write from an OPC UA client…; A read-only tag … is not writable for an OPC UA client | real |
+| Subscribe and receive simulated values | OPC UA | `test/real/suite-opcua.js` Subscribe: a client is pushed the values of a simulated tag… | real |
+| Write to a simulated tag from an OPC UA client | OPC UA | `test/real/suite-opcua.js` A write from an OPC UA client to a simulated tag is overwritten at the next tick… | real |
+| Simulation engine updates values each tick; a module write re-bases a simulated tag | Background job | `test/real/suite-opcua.js` Subscribe…; A value written through the module to a simulated tag becomes the baseline… | real |
+| Hot reload when the file changes on disk | Background job | `test/real/suite-opcua.js` Hot reload: changing the device file on disk…; Hot reload, incremental…; Hot reload: a structure with a STRING array member… (a new structure is built by the full rebuild; the value-only diff of those elements is `IncrementalAddressSpaceUpdaterTest`, JUnit) | real |
+| Open Dashboard, Devices, Tags, Simulation from the sidebar | Module page | `test/real/suite-ui.js` Sidebar: each of the four views opens… | real |
+| Collapse and expand the sidebar (button and Ctrl+B) | Module page | `test/real/suite-ui.js` Sidebar: collapse and expand | real |
+| Skip link | Module page | `test/real/suite-ui.js` Skip link moves keyboard focus to the main content | real |
+| Status bar counts | Module page | `test/real/suite-ui.js` Status bar shows the gateway's device and simulating counts | real |
+| Session ended: login prompt and link | Module page | `test/real/suite-ui.js` When the gateway says the session is gone… | real |
+| Dashboard: counts, View Devices, Browse Tags | Module page | `test/real/suite-ui.js` Dashboard: the counts match the gateway… | real |
+| Dashboard: error message and Retry | Module page | `test/real/suite-ui.js` Dashboard: when the gateway cannot be reached… (requests are aborted in the browser) | real |
+| Devices: refresh, select a device | Module page | `test/real/suite-ui.js` Devices: refresh and select a device… | real |
+| Devices: hide and show the upload panel | Module page | `test/real/suite-ui.js` Devices: the upload panel hides and shows | real |
+| Devices: choose a file, Clear | Module page | `test/real/suite-ui.js` Devices: choose a file and Clear drops it… | real |
+| Devices: drop a file on the upload box | Module page | `test/real/suite-ui.js` Devices: dropping a file on the upload box… | real |
+| Devices: Upload | Module page | `test/real/suite-ui.js` Devices: Upload applies the chosen file… | real |
+| Devices: an upload the gateway refuses | Module page | `test/real/suite-ui.js` Devices: an upload the gateway refuses… | real |
+| Devices: Revert to a version (cancel, confirm) | Module page | `test/real/suite-ui.js` Devices: File Versions lists the uploads and Revert… | real |
+| Devices: Delete PLC File (Escape, cancel, confirm) | Module page | `test/real/suite-ui.js` Devices: Delete PLC File asks first…; Devices: a device with no file has nothing to delete… | real |
+| Tags: select a device, tree view, expand a folder, Tree/Flat toggle | Module page | `test/real/suite-ui.js` Tags: select a device, the tree shows…; Tags: flat view lists every tag… (Tree and Flat) | real |
+| Tags: Load more | Module page | `test/real/suite-ui.js` Tags: Load more pages a folder of 450 tags… | real |
+| Tags: flat view and Search | Module page | `test/real/suite-ui.js` Tags: flat view lists every tag… | real |
+| Tags: Live on and off | Module page | `test/real/suite-ui.js` Tags: Live shows the value a real client reads… | real |
+| Tags: Write (open, cancel, confirm) | Module page | `test/real/suite-ui.js` Tags: Write opens a dialog… | real |
+| Tags: a write the gateway refuses | Module page | `test/real/suite-ui.js` Tags: a write the gateway refuses stays open… | real |
+| Tags: simulate one tag (lightning button) | Module page | `test/real/suite-ui.js` Tags: the lightning button starts and stops simulation… | real |
+| Tags: Copy path | Module page | `test/real/suite-ui.js` Tags: Copy path puts the tag path on the clipboard | real |
+| Tags: Refresh | Module page | `test/real/suite-ui.js` Tags: Refresh picks up a change made outside the page | real |
+| Simulation: device list, refresh, switched-off notice | Module page | `test/real/suite-ui.js` Simulation: devices list with their state… | real |
+| Simulation: Enable All, Disable All | Module page | `test/real/suite-ui.js` Simulation: Enable All and Disable All… | real |
+| Simulation: Start/Stop Global, Start/Stop Programs | Module page | `test/real/suite-ui.js` Simulation: Start Programs / Start Global… | real |
+| Simulation: stop one tag | Module page | `test/real/suite-ui.js` Simulation: the stop button beside a simulated tag… | real |
+| Every page and dialog at 1366x640: scrolling and layout (see below the table) | Module page | `test/real/suite-ui.js` No page scroll and no stray scroll bars at 1366x640… | real |
+| Simulation: gateway refusal, unreachable gateway, Retry | Module page | `test/real/suite-ui.js` Simulation: when the gateway refuses or cannot be reached… (the unreachable part aborts requests in the browser) | real |
 
-### Uncovered
+*Suite* is `real`, the one real-gateway run (see *Suites*); the file named in *Test* is the phase that holds the check.
 
-| Action | Why it is not covered |
-| ------ | --------------------- |
-| Install the signed `.modl` | There is no signing key here and none is kept in the repository, so the signed route of `PLC_MODL` (see *Release run*) has never been run against a real signed file. By default the suite installs the unsigned build the way the commissioning page allows. |
+Layout and scrolling at 1366x640: the gateway's own content area never scrolls and no page scrolls sideways. Dashboard fits. Tags: the tag list is the one scroller, with the heading, picker, search, view toggle and column headings fixed above it. Devices and Simulation: the part under the heading is the one scroller (`.view-body`) and the heading sits flush above it, fully visible; Devices' file-version history grows by a row per kept upload, so it cannot always fit. At most one scroller per page and none inside another; dialogs have none.
+
+## Suites
+
+| Suite | Command |
+| ----- | ------- |
+| real | `bash -O extglob -c 'f=(build/LogixPLCEmulator-!(*.unsigned).modl); [ ${#f[@]} -eq 1 ] && [ -f "${f[0]}" ] || { echo "need exactly one signed .modl in build/" >&2; exit 1; }; cd test/real && npm ci && PLC_MODL="$OLDPWD/${f[0]}" npm test'` |
+
+`real` is the whole real-gateway run: the four phases (`rest`, `opcua`, `config`, `ui`) start one gateway between them and are not separate
+suites. The command is the release run (see *Release run* above): from the repository root, on a clean tree, with the signed `.modl` in `build/`.
+It stops with exit 1 if `build/` holds no signed file or more than one, and `npm test` exits 0 only if every check passed. Everyday runs
+without a signed file use `cd test/real && npm test` (the unsigned build).
+
+## Limits of what the suite can drive
+
+| Action | Why it is not driven |
+| ------ | -------------------- |
+| Install the signed `.modl` | There is no signing key here and no key is kept in the repository, so the signed route of `PLC_MODL` (see *Release run*) has never been run against a real signed file. By default the suite installs the unsigned build the way the commissioning page allows. |
 | Anything in the Designer or on another gateway version | The suite runs one gateway version (8.3.10) and the module has no Designer scope. |
 | The "Unable to connect… Retrying" banner when the gateway is down for several health checks | The page backs off 10 s, 20 s, 30 s between checks; the check would add a minute for a banner. |
 | Other browsers | Headless Chromium only. |
+
 
 ## Break checks
 
