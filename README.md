@@ -1,6 +1,6 @@
 # Logix PLC Emulator
 
-An Ignition 8.3 and 2027 module that reads a Rockwell Logix program export (an **L5K file**
+An Ignition 8.3 module (with a separate file for the Ignition 2027 beta) that reads a Rockwell Logix program export (an **L5K file**
 from Studio 5000) and serves its **tag structure over OPC UA**, with
 Logix-style addresses and **simulated values**.
 
@@ -40,8 +40,9 @@ The screenshots are of a synthetic demo plant (`test/real/fixtures/demo-plant.l5
 
 1. **Install.** Platform → System → Modules → *Install or Upgrade Module*, and pick the `.modl` for your
    gateway: `LogixPLCEmulator-<version>.modl` is for Ignition 8.3, `LogixPLCEmulator-<version>-ignition2027.modl`
-   for Ignition 2027. Both are the same code. A gateway refuses the other version's file: the module shows
-   *Faulted* and the log says it "requires Ignition … and is not compatible".
+   for Ignition 2027 (same code). The 2027 file is attached to a release when it is present there; otherwise build
+   it with `./gradlew build -Ptarget2027`. Ignition 2027 is a beta (pre-release) from Inductive Automation: the 2027 file is tested on 2027.2.0-beta4 only and may need rebuilding for the final 2027 release. A gateway refuses the other version's file: the module
+   shows *Faulted* and the log says it "requires Ignition … and is not compatible".
    (An unsigned build also needs the gateway started with `-Dignition.allowunsignedmodules=true`
    and its certificate trusted on the commissioning page.)
 2. **Create a device.** Connections → Devices → Connections → *Create Device Connection* →
@@ -111,4 +112,4 @@ It needs only Docker and Node. [docs/TESTING.md](docs/TESTING.md) lists every ac
 
 ## Licence
 
-Apache License 2.0, see [LICENSE](LICENSE). Requires Ignition 8.3 or Ignition 2027, one file for each; built with Java 17.
+Apache License 2.0, see [LICENSE](LICENSE). Requires Ignition 8.3, or the Ignition 2027 beta with the 2027 file; built with Java 17.

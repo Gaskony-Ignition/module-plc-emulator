@@ -7,9 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
-- **A file for Ignition 2027.** Each release has two files from the same code: `LogixPLCEmulator-<version>.modl` is for
+- **A file for the Ignition 2027 beta.** The same code builds two files: `LogixPLCEmulator-<version>.modl` is for
   Ignition 8.3 (required version 8.3.0, unchanged) and `LogixPLCEmulator-<version>-ignition2027.modl` is for Ignition 2027
-  (required version 2027.2.0). `./gradlew build -Ptarget2027` builds the 2027 file. A gateway refuses the other version's
+  (required version 2027.2.0). The 2027 file is attached to a release when present; otherwise `./gradlew build -Ptarget2027`
+  builds it. Ignition 2027 is a beta (pre-release) from Inductive Automation: the 2027 file is tested on 2027.2.0-beta4 only and may need rebuilding for the final 2027 release. A gateway refuses the other version's
   file. The real-gateway suite runs on Ignition 2027.2.0-beta4 with the 2027 file (`real2027` in `docs/TESTING.md`).
   No version bump: the module's code is the same; only the file's required Ignition version differs.
 

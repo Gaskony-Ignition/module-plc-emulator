@@ -1,6 +1,6 @@
 # Architecture
 
-One Ignition 8.3 gateway-scope module, `com.inductiveautomation.opcua.drivers.logixemulator`, that
+One Ignition gateway-scope module (built as one file for 8.3 and one for the 2027 beta), `com.inductiveautomation.opcua.drivers.logixemulator`, that
 registers a device driver with the OPC UA module and serves a small web page and REST routes.
 It has no Designer or client scope.
 

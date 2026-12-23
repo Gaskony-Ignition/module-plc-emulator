@@ -26,7 +26,7 @@ password it never writes anywhere, runs the four phases and removes the containe
 if any check failed. `ONLY=rest,opcua npm test` runs some phases (`rest`, `opcua`, `config`, `ui`);
 `KEEP_GATEWAY=1` leaves the gateway up afterwards and prints its container name and URL.
 `IGNITION_IMAGE` names the gateway image: unset it is `inductiveautomation/ignition:8.3.10` and the run installs the 8.3 file;
-`IGNITION_IMAGE=inductiveautomation/ignition:2027.2.0-beta4 npm test` installs the 2027 file. Each release has one file per Ignition
+`IGNITION_IMAGE=inductiveautomation/ignition:2027.2.0-beta4 npm test` installs the 2027 file. The same code builds one file per Ignition
 version (the 2027 file differs only in `module.xml`'s `requiredIgnitionVersion`, `2027.2.0` for `8.3.0`). Before a container starts the
 rig reads that value from the file it is about to install and stops if it is not the image's major version. After the install it reads the
 module's row on the gateway's Modules page (`/app/platform/system/modules` on both) and stops unless it says `ACTIVE`.
