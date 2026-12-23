@@ -2,7 +2,6 @@ package com.inductiveautomation.logixemulator.gateway;
 
 import com.inductiveautomation.ignition.common.BundleUtil;
 import com.inductiveautomation.ignition.common.licensing.LicenseState;
-import com.inductiveautomation.ignition.gateway.config.migration.IdbMigrationStrategy;
 import com.inductiveautomation.ignition.gateway.dataroutes.RouteGroup;
 import com.inductiveautomation.ignition.gateway.model.GatewayContext;
 import com.inductiveautomation.ignition.gateway.opcua.server.api.AbstractDeviceModuleHook;
@@ -93,11 +92,6 @@ public class SimulatorModuleHook extends AbstractDeviceModuleHook implements Dev
     @Override
     protected List<DeviceExtensionPoint<?>> getDeviceExtensionPoints() {
         return List.of(new LogixEmulatorExtensionPoint());
-    }
-
-    @Override
-    public List<IdbMigrationStrategy> getRecordMigrationStrategies() {
-        return List.of();
     }
 
     @Override

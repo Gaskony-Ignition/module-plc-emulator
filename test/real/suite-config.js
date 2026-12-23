@@ -77,7 +77,8 @@ module.exports = async function config(C) {
 
   await check('Edit a device: Enable Simulation, Update Interval and Default Pattern are saved and switch the engine on', async () => {
     await openEdit(NAME);
-    await pg.locator('input[id="enabled-input"]').nth(1).check();
+    // 8.3 gives the General Enabled box and the simulation box the same id; 2027 gives it to the simulation box only. Last is the simulation box on both.
+    await pg.locator('input[id="enabled-input"]').last().check();
     await pg.locator('input[name="config.settings.simulation.updateInterval"]').fill('500');
     await pick('pattern', 'RAMP');
     await save();

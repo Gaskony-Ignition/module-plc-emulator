@@ -101,7 +101,7 @@ async function withGateway(fn) {
   const HTTP_PORT = process.env.GATEWAY_PORT || await freePort();
   const OPC_PORT = process.env.OPCUA_PORT || await freePort();
   const url = `http://localhost:${HTTP_PORT}`;
-  const password = crypto.randomBytes(15).toString('base64url'); // never written to a file or logged
+  const password = process.env.GATEWAY_PASSWORD || crypto.randomBytes(15).toString('base64url'); // random unless a development run sets one; never written to a file or logged
   sh('docker', ['rm', '-f', NAME], { allowFail: true });
   docker('run', '-d', '--name', NAME, '-p', `${HTTP_PORT}:8088`, '-p', `${OPC_PORT}:62541`, '-m', '3g',
     '-e', 'ACCEPT_IGNITION_EULA=Y', '-e', 'GATEWAY_ADMIN_USERNAME=admin', '-e', `GATEWAY_ADMIN_PASSWORD=${password}`,

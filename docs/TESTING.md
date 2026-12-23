@@ -26,6 +26,11 @@ if any check failed. `ONLY=rest,opcua npm test` runs some phases (`rest`, `opcua
 `KEEP_GATEWAY=1` leaves the gateway up afterwards on `localhost:8088` (OPC UA on 62541) for a look.
 Ports can be changed with `GATEWAY_PORT` and `OPCUA_PORT`.
 
+To run it on Ignition 2027, set `IGNITION_IMAGE=inductiveautomation/ignition:2027.2.0-beta4`; the same files and
+the same `.modl` run on both. After the install the harness asks the gateway's Modules page for the module's state
+and stops unless it is Running/Active. `GATEWAY_PASSWORD` fixes the admin password for a development run with
+`KEEP_GATEWAY=1` (otherwise it is random and never written down).
+
 The suite creates five extra Administrator users and one Operator user on the throwaway gateway: the
 module rate-limits per user and the suite signs each phase in as its own, and the Operator proves the role gate.
 
