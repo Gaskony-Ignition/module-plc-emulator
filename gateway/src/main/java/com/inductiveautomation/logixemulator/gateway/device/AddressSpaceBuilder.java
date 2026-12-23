@@ -371,7 +371,12 @@ public class AddressSpaceBuilder {
                 for (int[] indices : policy.enumerateIndices(dims)) {
                     String elemId = policy.arrayElement(memberBaseId, indices);
                     String elemName = memberName + bracket(indices);
-                    if (memberIsUdt) {
+                    if (memberIsUdt && isBaseStringType(memberType)) {
+                        // an array of STRING inside a UDT: each element is a String value with .LEN/.DATA components
+                        UaVariableNode stringVar = createLeafVariable(elemId, elemName, memberType, member, context);
+                        attacher.accept(stringVar);
+                        addMembers(member.getAsJsonArray("udt_members"), stringVar::addComponent, elemId, context);
+                    } else if (memberIsUdt) {
                         UaObjectNode elemObject = context.createObjectNode(elemId, elemName);
                         nodeAdder.accept(elemObject);
                         attacher.accept(elemObject);

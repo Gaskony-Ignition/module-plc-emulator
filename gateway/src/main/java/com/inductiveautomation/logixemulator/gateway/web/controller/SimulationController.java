@@ -102,6 +102,12 @@ public class SimulationController {
     /** One tag-tree index per device, rebuilt only when the device's parsed data is replaced (a reload). */
     private final java.util.Map<String, Object[]> treeCache = new java.util.concurrent.ConcurrentHashMap<>();
 
+    private boolean typeFolder(LogixEmulatorDevice device, String path) throws JSONException {
+        typeShown(device, path); // makes sure the cached tree is current
+        Object[] cached = treeCache.get(device.getName());
+        return cached != null && ((TagTreeBuilder) cached[1]).isFolder(path);
+    }
+
     private String typeShown(LogixEmulatorDevice device, String path) throws JSONException {
         com.google.gson.JsonObject data = device.getParsedData();
         if (data == null) {
@@ -280,12 +286,18 @@ public class SimulationController {
                         String base = shown.substring(0, shown.indexOf('['));
                         String dims = shown.substring(shown.indexOf('[') + 1, shown.length() - 1);
                         String first = dims.contains(",") ? "[0,0]" : "[0]";
+                        boolean expands = typeFolder(device, tagPath);
                         String example = tagPath + first + ("BOOL".equalsIgnoreCase(base) ? ".0" : "");
                         resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                        String how = !expands
+                            ? "The page lists it as one row and has no row for an element: use the gateway's Quick Client "
+                                + "(OPC > Quick Client), or POST the element's path to this route."
+                            : "Expand it in the Tag Browser and write an element row"
+                                + ("STRING".equalsIgnoreCase(base) ? "" : "'s member (for example '" + tagPath + first + "/<member>')")
+                                + ", or POST that element's path to this route.";
                         return result.put("success", false)
-                            .put("error", "'" + tagPath + "' is an array (" + shown + "), listed as one row, and cannot be written as a whole. "
-                                + "Write one element, for example '" + example + "'. The page has no row for an element: use the gateway's "
-                                + "Quick Client (OPC > Quick Client), or POST the element's path to this route.");
+                            .put("error", "'" + tagPath + "' is an array (" + shown + ") and cannot be written as a whole. "
+                                + (expands ? "" : "Write one element, for example '" + example + "'. ") + how);
                     }
                     resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
                     return result.put("success", false)

@@ -383,6 +383,35 @@ module.exports = async function ui(C) {
     }
   });
 
+  await check('Tags: arrays of structures and of STRINGs expand on the page; writing an element (a UDT member, a STRING as text, a STRING inside a UDT) lands on the node a real client reads', async () => {
+    await K.createDevice(admin, 'ArrDev', { content: K.fix('types.l5k'), fname: 'arr.l5k' });
+    await until(async () => (await K.statusOf(admin, 'ArrDev')).status === 'Running', 30000);
+    await goto('Dashboard');
+    await pickTagDevice('ArrDev');
+    await view.getByTitle('Tree view').click();
+    const folder = (name) => view.locator('.tbv-folder', { has: pg.locator('.tbv-name-text', { hasText: new RegExp(`^${name.replace(/[[\]]/g, '\\$&')}$`) }) });
+    const dlg = pg.getByRole('dialog');
+    const writeIn = async (name, text) => { await rowOf(name).getByTitle('Write value').click(); await dlg.locator('#tbv-write-value').fill(text); await dlg.getByRole('button', { name: 'Write', exact: true }).click(); await dlg.waitFor({ state: 'detached', timeout: 10000 }); };
+    await folder('Controller:Global').click();
+    const typePumps = await folder('Pumps').locator('.tbv-type').innerText();
+    await folder('Pumps').click();
+    await folder('Pumps[1]').waitFor();
+    await folder('Pumps[1]').click();
+    await rowOf('Speed').first().waitFor();
+    await writeIn('Speed', '77');
+    await folder('Msgs').click();
+    await rowOf('Msgs[0]').waitFor();
+    const typeMsg = await rowOf('Msgs[0]').locator('.tbv-type').innerText();
+    await writeIn('Msgs[0]', 'page text');
+    await folder('Rack').click();
+    await folder('Labels').click();
+    await rowOf('Labels[1]').waitFor();
+    await writeIn('Labels[1]', 'inner');
+    const r = await K.opc(C, async (o) => ({ speed: await o.read(K.node('ArrDev', 'Pumps[1].Speed')), msg: await o.read(K.node('ArrDev', 'Msgs[0]')), len: await o.read(K.node('ArrDev', 'Msgs[0].LEN')), lab: await o.read(K.node('ArrDev', 'Rack.Labels[1]')) }));
+    return pass(typePumps === 'PumpType[3]' && typeMsg === 'STRING' && r.speed.value === 77 && r.msg.value === 'page text' && r.len.value === 9 && r.lab.value === 'inner',
+      JSON.stringify({ typePumps, typeMsg, r: { speed: r.speed.value, msg: r.msg.value, len: r.len.value, lab: r.lab.value } }));
+  });
+
   await check('Tags: Copy path puts the tag path on the clipboard', async () => {
     await pickTagDevice('UiDev');
     await view.getByTitle('Flat view').click();
@@ -519,6 +548,11 @@ module.exports = async function ui(C) {
     await pg.keyboard.press('Escape');
     await pickTagDevice('BigDev'); await view.getByTitle('Tree view').click(); await view.locator('.tbv-folder', { hasText: 'Controller:Global' }).click(); await rowOf('Bulk_000').waitFor(); await look('Tags (big device, tree, expanded)');
     await view.getByTitle('Flat view').click(); await rowOf('Bulk_000').waitFor(); await look('Tags (big device, flat)');
+    // a hundred structure elements (PumpType[100]) expanded: the list scrolls inside its panel, nothing else is cut off or scrolls
+    await pickTagDevice('ArrDev'); await view.getByTitle('Tree view').click();
+    await view.locator('.tbv-folder', { hasText: 'Controller:Global' }).first().click();
+    await view.locator('.tbv-folder', { has: pg.locator('.tbv-name-text', { hasText: /^Pumps100$/ }) }).click();
+    await view.locator('.tbv-folder', { has: pg.locator('.tbv-name-text', { hasText: /^Pumps100\[99\]$/ }) }).waitFor(); await look('Tags (big device, PumpType[100] expanded)');
     await openSimDevice('UiDev'); await card('UiDev').getByRole('button', { name: 'Enable All' }).waitFor(); await look('Simulation (device open)');
     await card('UiDev').getByRole('button', { name: 'Start Programs' }).click(); await card('UiDev').getByText(/2 tags simulating/).waitFor(); await look('Simulation (two tags listed)');
     // with every tag simulating the list is long on purpose: it is the one bounded, scrolling list, and nothing else scrolls
@@ -530,6 +564,7 @@ module.exports = async function ui(C) {
     return pass(bad.length === 0 && onlyList, JSON.stringify({ bad: Object.fromEntries(bad), longList }));
   });
 
+  await K.dropDevice(admin, 'ArrDev');
   await K.dropDevice(admin, 'UiDev');
   await K.dropDevice(admin, 'UiEmpty');
   await K.dropDevice(admin, 'BigDev');

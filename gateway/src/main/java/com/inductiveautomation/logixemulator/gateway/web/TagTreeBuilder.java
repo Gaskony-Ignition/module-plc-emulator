@@ -106,13 +106,13 @@ public class TagTreeBuilder {
         String tagPath = parentPath + "/" + tagName;
 
         // A STRING is one tag to a person (write the text): one leaf typed STRING, not a folder of LEN and DATA.
-        boolean plainString = "STRING".equalsIgnoreCase(dataType) && tag.has("udt_members")
-            && !(tag.has("isArray") && tag.get("isArray").getAsBoolean() && tag.has("dimensions"));
+        boolean hasDims = tag.has("dimensions") && !tag.get("dimensions").getAsString().isBlank();
+        boolean plainString = "STRING".equalsIgnoreCase(dataType) && tag.has("udt_members") && !hasDims;
 
         // An array of STRINGs or of structures: a folder typed TYPE[dims] that expands to its elements (Tag[0], Tag[1], ...).
         // A STRING element is one STRING row; any other element is a folder of its real members. Every row is a real node.
         boolean structArray = tag.has("udt_members") && tag.getAsJsonArray("udt_members").size() > 0
-            && tag.has("isArray") && tag.get("isArray").getAsBoolean() && tag.has("dimensions");
+            && hasDims; // a member array carries dimensions but no isArray flag
         if (structArray) {
             boolean isString = "STRING".equalsIgnoreCase(dataType);
             String[] dims = tag.get("dimensions").getAsString().trim().split("[ ,]+");
@@ -181,6 +181,12 @@ public class TagTreeBuilder {
         addLeafNode(parentPath, tagName, dataType,
             tag.has("initial_value") ? tag.get("initial_value").toString() : "", tagPath);
         stats.totalTags++;
+    }
+
+    /** True when the row at {@code path} is a folder (it has rows beneath it). */
+    public boolean isFolder(String path) {
+        JSONObject node = nodesByPath.get(path);
+        return node != null && node.optBoolean("isFolder", false);
     }
 
     /** The type shown for the tag at {@code path} (for example {@code DINT[4]}), or null if there is no such tag. */

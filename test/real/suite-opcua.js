@@ -157,6 +157,17 @@ module.exports = async function opcua(C) {
       JSON.stringify({ pumpsFolder, pumpElems, pumpMembers, pw: pw.status, pRow: pRow.json, pLive, pOpc, range: range.map((r) => r.json.error), msgRows, msgFolder, m1: m1.status, ms, types, row: row.json, rowBool: rowBool.json, row2d: row2d.json, logixBit, packedBit, el2d, bits, el: el.status, v }));
   });
 
+  await check('An array of STRINGs inside a UDT: the tree expands it, every element row is a real node, a text write lands on it and its .LEN/.DATA', async () => {
+    const kids = async (p) => (await K.get(admin, `/device/${TYP}/tags/children?path=${encodeURIComponent(p)}&offset=0&limit=100`)).json.tags;
+    const rack = (await kids('Controller:Global/Rack')).map((t) => `${t.name}:${t.data_type}`).sort();
+    const labels = (await kids('Controller:Global/Rack/Labels')).map((t) => `${t.path}:${t.data_type}`);
+    const w = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Rack/Labels[1]', value: 'ok' });
+    const r = await K.opc(C, async (o) => ({ s: await o.read(K.node(TYP, 'Rack.Labels[1]')), len: await o.read(K.node(TYP, 'Rack.Labels[1].LEN')), d0: await o.read(K.node(TYP, 'Rack.Labels[1].DATA[0]')) }));
+    const whole = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Rack/Labels', value: 'x' });
+    return pass(JSON.stringify(rack) === JSON.stringify(['Id:DINT', 'Labels:STRING[2]']) && JSON.stringify(labels) === JSON.stringify(['Controller:Global/Rack/Labels[0]:STRING', 'Controller:Global/Rack/Labels[1]:STRING'])
+      && w.status === 200 && r.s.value === 'ok' && r.len.value === 2 && r.d0.value === 111 && whole.status === 400, JSON.stringify({ rack, labels, w: w.status, r, whole: whole.json }));
+  });
+
   await K.dropDevice(admin, TYP);
 
   // ── read-only access, simulation ticks and subscriptions ───────────────────────────────────────────────
