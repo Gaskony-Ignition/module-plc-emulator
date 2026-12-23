@@ -682,20 +682,6 @@ public class AddressSpaceBuilder {
         }
     }
 
-    /**
-     * THE single PLC-type-to-Java-value coercion (FIX-11): maps a JSON value to the Java object a
-     * node of the given PLC data type stores, exactly matching {@link #mapDataType}'s OPC-UA type
-     * mapping (incl. the Milo Unsigned wrappers for USINT/UINT/UDINT/ULINT and the Int64
-     * presentation of the DT/LDT/LTIME/TIME family, ADDRESSING.md §3.14). Used by
-     * {@link #getInitialValue} at build time and by {@code IncrementalAddressSpaceUpdater} during
-     * hot reload, so the two paths cannot drift apart again.
-     *
-     * <p>Throws {@code NumberFormatException}/{@code UnsupportedOperationException}/
-     * {@code IllegalStateException} when the value cannot be parsed as the declared type -
-     * callers choose their own fallback (build: type default per defect B1; hot reload: fail the
-     * change so the coordinator does a full rebuild rather than writing a String into a typed
-     * node).
-     */
     /** An export writes a BOOL as 0 or 1; JSON true/false and the text forms are accepted too. Anything else is refused. */
     private static boolean asBoolean(JsonElement e) {
         if (e.isJsonPrimitive() && e.getAsJsonPrimitive().isBoolean()) {
@@ -719,6 +705,20 @@ public class AddressSpaceBuilder {
         return (byte) v;
     }
 
+    /**
+     * THE single PLC-type-to-Java-value coercion (FIX-11): maps a JSON value to the Java object a
+     * node of the given PLC data type stores, exactly matching {@link #mapDataType}'s OPC-UA type
+     * mapping (incl. the Milo Unsigned wrappers for USINT/UINT/UDINT/ULINT and the Int64
+     * presentation of the DT/LDT/LTIME/TIME family, ADDRESSING.md §3.14). Used by
+     * {@link #getInitialValue} at build time and by {@code IncrementalAddressSpaceUpdater} during
+     * hot reload, so the two paths cannot drift apart again.
+     *
+     * <p>Throws {@code NumberFormatException}/{@code UnsupportedOperationException}/
+     * {@code IllegalStateException} when the value cannot be parsed as the declared type -
+     * callers choose their own fallback (build: type default per defect B1; hot reload: fail the
+     * change so the coordinator does a full rebuild rather than writing a String into a typed
+     * node).
+     */
     static Object coerceValueForType(JsonElement valueElement, String dataType) {
         return switch (dataType.toUpperCase()) {
             case "BOOL", "BOOLEAN" -> asBoolean(valueElement);

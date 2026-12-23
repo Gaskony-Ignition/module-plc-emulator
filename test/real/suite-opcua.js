@@ -124,6 +124,16 @@ module.exports = async function opcua(C) {
     const types = Object.fromEntries(flat.map((t) => [t.name, t.data_type]));
     const msgRows = (await K.get(admin, `/device/${TYP}/tags?flat=true&limit=100&search=Msgs`)).json.tags.map((t) => `${t.path}:${t.data_type}`).sort();
     const msgFolder = (await K.get(admin, `/device/${TYP}/tags/children?path=${encodeURIComponent('Controller:Global')}&offset=0&limit=100`)).json.tags.find((t) => t.name === 'Msgs');
+    const kids = async (p) => (await K.get(admin, `/device/${TYP}/tags/children?path=${encodeURIComponent(p)}&offset=0&limit=100`)).json.tags;
+    const pumpsFolder = (await kids('Controller:Global')).find((t) => t.name === 'Pumps');
+    const pumpElems = (await kids('Controller:Global/Pumps')).map((t) => `${t.name}:${t.data_type}`);
+    const pumpMembers = (await kids('Controller:Global/Pumps[1]')).map((t) => `${t.path}:${t.data_type}`).sort();
+    const pw = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Pumps[1]/Speed', value: '55' });
+    const pRow = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Pumps', value: '1' });
+    const pLive = (await K.live(admin, TYP))['Controller:Global/Pumps[1]/Speed'];
+    const pOpc = (await K.opc(C, (o) => o.read(K.node(TYP, 'Pumps[1].Speed')))).value;
+    const range = [];
+    for (const p of ['Arr_BOOL[32]', 'Arr_2D[2,0]', 'Arr_2D[1]', 'Arr_DINT[4]']) range.push(await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: `Controller:Global/${p}`, value: '1' }));
     const m1 = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Msgs[1]', value: 'abc' });
     const ms = await K.opc(C, async (o) => ({ s0: await o.read(K.node(TYP, 'Msgs[0]')), s1: await o.read(K.node(TYP, 'Msgs[1]')), len1: await o.read(K.node(TYP, 'Msgs[1].LEN')), d1: await o.read(K.node(TYP, 'Msgs[1].DATA[0]')) }));
     const row = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Arr_DINT', value: '1' });
@@ -136,10 +146,15 @@ module.exports = async function opcua(C) {
     const el = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Arr_DINT[2]', value: '9' });
     const v = (await K.opc(C, (o) => o.read(K.node(TYP, 'Arr_DINT[2]')))).value;
     return pass(types.Arr_BOOL === 'BOOL[32]' && types.Arr_DINT === 'DINT[4]' && types.Arr_REAL === 'REAL[3]' && types.Arr_2D === 'DINT[2,3]' && JSON.stringify(msgRows) === JSON.stringify(['Controller:Global/Msgs[0]:STRING', 'Controller:Global/Msgs[1]:STRING']) && msgFolder && msgFolder.data_type === 'STRING[2]'
+      && pumpsFolder && pumpsFolder.data_type === 'PumpType[3]' && JSON.stringify(pumpElems) === JSON.stringify(['Pumps[0]:PumpType', 'Pumps[1]:PumpType', 'Pumps[2]:PumpType'])
+      && JSON.stringify(pumpMembers) === JSON.stringify(['Controller:Global/Pumps[1]/Flow:REAL', 'Controller:Global/Pumps[1]/Speed:DINT'])
+      && pw.status === 200 && pLive === '55' && pOpc === 55 && pRow.status === 400 && /Pumps\[0\]/.test(pRow.json.error) && /PumpType\[3\]/.test(pRow.json.error)
+      && range.every((r) => r.status === 400) && /Index out of range.*Arr_BOOL\[0\.\.31\]/.test(range[0].json.error) && /Arr_2D\[0\.\.1,0\.\.2\]/.test(range[1].json.error)
+      && /needs 2 index/.test(range[2].json.error) && /Arr_DINT\[0\.\.3\]/.test(range[3].json.error)
       && m1.status === 200 && ms.s1.value === 'abc' && ms.s0.value === '' && ms.len1.value === 3 && ms.d1.value === 97
-      && rowBool.status === 400 && /\[0\]\.0/.test(rowBool.json.error) && row2d.status === 400 && /\[0,0\]/.test(row2d.json.error) && /OPC UA Quick Client/.test(row2d.json.error)
+      && rowBool.status === 400 && /\[0\]\.0/.test(rowBool.json.error) && row2d.status === 400 && /\[0,0\]/.test(row2d.json.error) && /Quick Client \(OPC > Quick Client\)/.test(row2d.json.error)
       && logixBit.status === 200 && packedBit.status === 200 && el2d.status === 200 && bits[0].value === true && bits[1].value === true && bits[2].value === 8 && row.status === 400 && /is an array \(DINT\[4\]\).*Write one element, for example 'Controller:Global\/Arr_DINT\[0\]'/.test(row.json.error) && el.status === 200 && v === 9,
-      JSON.stringify({ msgRows, msgFolder, m1: m1.status, ms, types, row: row.json, rowBool: rowBool.json, row2d: row2d.json, logixBit, packedBit, el2d, bits, el: el.status, v }));
+      JSON.stringify({ pumpsFolder, pumpElems, pumpMembers, pw: pw.status, pRow: pRow.json, pLive, pOpc, range: range.map((r) => r.json.error), msgRows, msgFolder, m1: m1.status, ms, types, row: row.json, rowBool: rowBool.json, row2d: row2d.json, logixBit, packedBit, el2d, bits, el: el.status, v }));
   });
 
   await K.dropDevice(admin, TYP);
@@ -195,6 +210,16 @@ module.exports = async function opcua(C) {
     const flag = await K.opc(C, (o) => o.read(K.node(SIM, 'Flag_On'))); // a BOOL := 1 arriving by hot reload is TRUE
     const status = await K.statusOf(admin, SIM);
     return pass(before[0] && !before[1] && after && rl.value === 42 && flag.value === true && flag.type === 'Boolean' && status.status === 'Running', JSON.stringify({ before, after, rl, status: status.status }));
+  });
+
+  await check('Hot reload, incremental: an existing BOOL changed in the file 1 to 0 and then 0 to 1 follows, without a structural change', async () => {
+    const withFlag = (v) => K.fix('plant-b.l5k').replace('Flag_On : BOOL (RADIX := Decimal) := 1;', `Flag_On : BOOL (RADIX := Decimal) := ${v};`);
+    const flagNow = async () => (await K.opc(C, (o) => o.read(K.node(SIM, 'Flag_On')))).value;
+    K.exec(`cat > ${K.STORE}/opcsim.l5k`, { input: withFlag(0) });
+    const off = await until(async () => (await flagNow()) === false, 60000, 3000);
+    K.exec(`cat > ${K.STORE}/opcsim.l5k`, { input: withFlag(1) });
+    const on = await until(async () => (await flagNow()) === true, 60000, 3000);
+    return pass(off && on, JSON.stringify({ off, on }));
   });
 
   await K.dropDevice(admin, SIM);

@@ -99,6 +99,64 @@ public class SimulationController {
         return tagPath.replace("/", ".");
     }
 
+    /** One tag-tree index per device, rebuilt only when the device's parsed data is replaced (a reload). */
+    private final java.util.Map<String, Object[]> treeCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private String typeShown(LogixEmulatorDevice device, String path) throws JSONException {
+        com.google.gson.JsonObject data = device.getParsedData();
+        if (data == null) {
+            return null;
+        }
+        Object[] cached = treeCache.get(device.getName());
+        TagTreeBuilder tree;
+        if (cached != null && cached[0] == data) {
+            tree = (TagTreeBuilder) cached[1];
+        } else {
+            tree = new TagTreeBuilder(data);
+            treeCache.put(device.getName(), new Object[] {data, tree});
+        }
+        return tree.dataTypeOf(path);
+    }
+
+    /**
+     * For an element address that names an array but not a real element (wrong number of indices, an index past the
+     * end), the sentence saying what the valid range is; otherwise null.
+     */
+    private String elementProblem(LogixEmulatorDevice device, String tagPath) throws JSONException {
+        int open = tagPath.indexOf('[');
+        int close = tagPath.indexOf(']', open + 1);
+        if (open < 0 || close < 0) {
+            return null;
+        }
+        String base = tagPath.substring(0, open);
+        String shown = typeShown(device, base);
+        if (shown == null || !shown.endsWith("]")) {
+            return null;
+        }
+        String[] dims = shown.substring(shown.indexOf('[') + 1, shown.length() - 1).split(",");
+        String[] given = tagPath.substring(open + 1, close).split(",");
+        StringBuilder valid = new StringBuilder();
+        for (int i = 0; i < dims.length; i++) {
+            valid.append(i == 0 ? "" : ",").append("0..").append(Integer.parseInt(dims[i].trim()) - 1);
+        }
+        if (given.length != dims.length) {
+            return "'" + base + "' is an array " + shown + ", so an element needs " + dims.length + " index(es): "
+                + base + "[" + valid + "].";
+        }
+        for (int i = 0; i < dims.length; i++) {
+            int idx;
+            try {
+                idx = Integer.parseInt(given[i].trim());
+            } catch (NumberFormatException e) {
+                return null;
+            }
+            if (idx < 0 || idx >= Integer.parseInt(dims[i].trim())) {
+                return "Index out of range: '" + base + "' is " + shown + ", so the valid elements are " + base + "[" + valid + "].";
+            }
+        }
+        return null;
+    }
+
     private static final java.util.regex.Pattern ELEMENT = java.util.regex.Pattern.compile("^(.*)\\[(\\d+)\\]$");
 
     /**
@@ -110,7 +168,7 @@ public class SimulationController {
         if (!m.matches() || device.getParsedData() == null) {
             return tagPath;
         }
-        String array = new TagTreeBuilder(device.getParsedData()).dataTypeOf(m.group(1));
+        String array = typeShown(device, m.group(1));
         if (array == null || !array.toUpperCase().startsWith("BOOL[")) {
             return tagPath;
         }
@@ -212,8 +270,12 @@ public class SimulationController {
                         .put("error", "Tag '" + tagPath + "' is read-only and cannot be written");
                 }
                 default -> {
-                    String shown = device.getParsedData() == null ? null
-                        : new TagTreeBuilder(device.getParsedData()).dataTypeOf(tagPath);
+                    String outOfRange = elementProblem(device, tagPath);
+                    if (outOfRange != null) {
+                        resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                        return result.put("success", false).put("error", outOfRange);
+                    }
+                    String shown = typeShown(device, tagPath);
                     if (shown != null && shown.endsWith("]")) {
                         String base = shown.substring(0, shown.indexOf('['));
                         String dims = shown.substring(shown.indexOf('[') + 1, shown.length() - 1);
@@ -223,7 +285,7 @@ public class SimulationController {
                         return result.put("success", false)
                             .put("error", "'" + tagPath + "' is an array (" + shown + "), listed as one row, and cannot be written as a whole. "
                                 + "Write one element, for example '" + example + "'. The page has no row for an element: use the gateway's "
-                                + "OPC UA Quick Client, or POST the element's path to this route.");
+                                + "Quick Client (OPC > Quick Client), or POST the element's path to this route.");
                     }
                     resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
                     return result.put("success", false)

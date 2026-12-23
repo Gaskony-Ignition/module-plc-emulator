@@ -35,7 +35,7 @@ refused, the page says why and the device keeps what it had.
 
 - **Tags** page: pick the device, expand `Controller:Global` (controller tags) and `Programs`
   (program tags). Turn **Live** on to watch values.
-- OPC UA Quick Client (Connections → OPC → Quick Client): browse to `[<Device>]`.
+- The gateway's Quick Client (Connections → OPC → Quick Client): browse to `[<Device>]`.
   A controller tag `Level_PV` is `[<Device>]Level_PV`; a program tag is
   `[<Device>]Program:MainProgram.LocalCount`.
 - In the Designer's OPC Browser, choose the *Ignition OPC UA Server*, open *Devices* and browse to the

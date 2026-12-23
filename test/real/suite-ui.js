@@ -359,6 +359,7 @@ module.exports = async function ui(C) {
   });
 
   await check('Tags: a STRING is one row with a Write button; writing text from the page sets the String, .LEN and .DATA[] a real client reads', async () => {
+    try {
     await K.createDevice(admin, 'StrDev', { content: K.fix('types.l5k'), fname: 'str.l5k' });
     await until(async () => (await K.statusOf(admin, 'StrDev')).status === 'Running', 30000);
     await goto('Dashboard');
@@ -375,9 +376,11 @@ module.exports = async function ui(C) {
     await dlg.getByRole('button', { name: 'Write', exact: true }).click();
     await dlg.waitFor({ state: 'detached', timeout: 10000 });
     const r = await K.opc(C, async (o) => ({ s: await o.read(K.node('StrDev', 'T_STR')), len: await o.read(K.node('StrDev', 'T_STR.LEN')), d0: await o.read(K.node('StrDev', 'T_STR.DATA[0]')) }));
-    await pg.getByLabel('Search tags').fill('');
-    await K.dropDevice(admin, 'StrDev');
     return pass(type === 'STRING' && rows.length === 1 && r.s.value === 'hi there' && r.len.value === 8 && r.d0.value === 104, JSON.stringify({ type, rows, r }));
+    } finally { // a failure here must not leave the search box filled for the next check
+      await pg.getByLabel('Search tags').fill('');
+      await K.dropDevice(admin, 'StrDev');
+    }
   });
 
   await check('Tags: Copy path puts the tag path on the clipboard', async () => {

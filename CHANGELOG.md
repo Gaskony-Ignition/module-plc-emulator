@@ -67,6 +67,7 @@ L5K export over OPC UA with simulated values; it runs no PLC logic) and frozen. 
 - **Writing a BOOL array, a 2-D array row or `Arr_BOOL[3]` answered 404.** The array is recognised from the parsed tag, the message names a real element (`[0,0]`, `[0].0`) and says where to write one, and `Tag[3]` (the Logix address of bit 3) now writes that bit.
 - **The Tag Browser could not write a STRING** (a folder of `.LEN` and `.DATA`). A STRING is one row typed STRING with a Write button; member arrays read `SINT[82]`. Text with a character above U+00FF is refused for a STRING write.
 - **A SINT initial value outside -128..127 wrapped silently;** it is refused and the tag takes its default. A 429 on the page now shows the gateway's sentence.
+- **An array of structures or of STRINGs listed as one folder of member rows that were not real nodes** (every Write answered "Tag not found"). It is now a folder typed `PumpType[10]` / `STRING[2]` that expands to its elements, each with its real members; a STRING element is writable as text. An element address past the end, or with the wrong number of indices, answers 400 with the valid range.
 - `./gradlew build` now runs the web UI's Vitest suite; react and react-dom are pinned to 18.3.1.
 
 ### Added

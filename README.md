@@ -54,7 +54,7 @@ device is swapped for the real one. If you need the PLC's *behaviour*, use a PLC
 3. **Upload the file.** Connections → **Logix PLC Emulator → Devices** (the module's own page).
    Choose the device, drop or choose the L5K file and press *Upload*. The device goes to
    *Running* and its tags appear on the **Tags** page and on the OPC UA server.
-4. **Use the tags.** Browse `[<DeviceName>]` in the OPC UA Quick Client (Connections → OPC → Quick Client; look under *Devices*),
+4. **Use the tags.** Browse `[<DeviceName>]` in the the gateway's Quick Client (Connections → OPC → Quick Client; look under *Devices*),
    or bind to it from a Designer tag or script. To make values move, tick **Enable Simulation**
    in the device settings, then use the module's **Simulation** page.
 

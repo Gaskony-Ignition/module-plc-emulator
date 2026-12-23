@@ -109,12 +109,14 @@ public class TagTreeBuilder {
         boolean plainString = "STRING".equalsIgnoreCase(dataType) && tag.has("udt_members")
             && !(tag.has("isArray") && tag.get("isArray").getAsBoolean() && tag.has("dimensions"));
 
-        // An array of STRING: a folder typed STRING[n] with one STRING row per element (Tag[0], Tag[1], ...)
-        boolean stringArray = "STRING".equalsIgnoreCase(dataType) && tag.has("udt_members")
+        // An array of STRINGs or of structures: a folder typed TYPE[dims] that expands to its elements (Tag[0], Tag[1], ...).
+        // A STRING element is one STRING row; any other element is a folder of its real members. Every row is a real node.
+        boolean structArray = tag.has("udt_members") && tag.getAsJsonArray("udt_members").size() > 0
             && tag.has("isArray") && tag.get("isArray").getAsBoolean() && tag.has("dimensions");
-        if (stringArray) {
+        if (structArray) {
+            boolean isString = "STRING".equalsIgnoreCase(dataType);
             String[] dims = tag.get("dimensions").getAsString().trim().split("[ ,]+");
-            addFolderNode(parentPath, tagName, "STRING[" + String.join(",", dims) + "]", false);
+            addFolderNode(parentPath, tagName, dataType + "[" + String.join(",", dims) + "]", !isString);
             stats.folderCount++;
             int[] n = new int[dims.length];
             for (int i = 0; i < dims.length; i++) {
@@ -127,8 +129,18 @@ public class TagTreeBuilder {
                     sub.append(i == 0 ? "" : ",").append(idx[i]);
                 }
                 sub.append(']');
-                addLeafNode(tagPath, tagName + sub, "STRING", "\"\"", parentPath + "/" + tagName + sub);
-                stats.totalTags++;
+                String elemPath = parentPath + "/" + tagName + sub; // the path an element is written by
+                if (isString) {
+                    addLeafNode(tagPath, tagName + sub, "STRING", "\"\"", elemPath);
+                    stats.totalTags++;
+                } else {
+                    stats.udtCount++;
+                    stats.folderCount++;
+                    addFolderNodeAt(tagPath, tagName + sub, dataType, true, elemPath);
+                    for (var memberElem : tag.getAsJsonArray("udt_members")) {
+                        indexTag(memberElem.getAsJsonObject(), elemPath);
+                    }
+                }
                 int d = idx.length - 1;
                 while (d >= 0 && ++idx[d] == n[d]) {
                     idx[d--] = 0;
@@ -178,7 +190,11 @@ public class TagTreeBuilder {
     }
 
     private void addFolderNode(String parentPath, String name, String dataType, boolean isUdt) throws JSONException {
-        String path = parentPath.isEmpty() ? name : parentPath + "/" + name;
+        addFolderNodeAt(parentPath, name, dataType, isUdt, parentPath.isEmpty() ? name : parentPath + "/" + name);
+    }
+
+    /** As above with an explicit path: an array element's path is the tag's path plus [i], not a child segment. */
+    private void addFolderNodeAt(String parentPath, String name, String dataType, boolean isUdt, String path) throws JSONException {
 
         JSONObject node = new JSONObject();
         node.put("name", name);

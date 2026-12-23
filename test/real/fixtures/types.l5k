@@ -3,6 +3,11 @@
 IE_VER := 2.11;
 
 CONTROLLER TypesCtl (ProcessorType := "1756-L83E")
+	DATATYPE PumpType (FamilyType := NoFamily)
+		DINT Speed;
+		REAL Flow;
+	END_DATATYPE
+
 	TAG
 		T_BOOL : BOOL (RADIX := Decimal) := 1;
 		T_SINT : SINT (RADIX := Decimal) := 5;
@@ -24,6 +29,7 @@ CONTROLLER TypesCtl (ProcessorType := "1756-L83E")
 		Arr_REAL : REAL[3] (RADIX := Float);
 		Arr_2D : DINT[2,3] (RADIX := Decimal);
 		Msgs : STRING[2] (RADIX := ASCII);
+		Pumps : PumpType[3];
 	END_TAG
 
 END_CONTROLLER

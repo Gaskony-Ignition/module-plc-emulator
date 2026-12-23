@@ -29,10 +29,14 @@ writing 11.2.0; the rest are design records carried over from earlier versions.
   (the Tag Browser or REST) updates the String value, `.LEN` and `.DATA[]`, and refuses text longer than the STRING's `.DATA`
   array (82 characters for a plain STRING) or containing a character above U+00FF. A write from an OPC UA client to the String node changes only that node; write
   `.LEN` and `.DATA[n]` too if a binding reads them. (*Checked.*)
-- **Arrays** show as one row typed `TYPE[n]` (or `TYPE[r,c]`) in the Tag Browser, which has no row for an element. Write an element
-  from an OPC UA client such as the gateway's OPC Quick Client, or by POSTing its path to the REST write route: `Tag[2]`,
-  `Tag[1,2]`, and for a BOOL array `Tag[3]` (the Logix address of bit 3) or `Tag[0].3` (word 0, bit 3). Writing the row is
-  refused and says so. (*Checked.*)
+- **Arrays of structures and of STRINGs** (`Pump : PumpType[10]`, `Msgs : STRING[2]`) list as a folder typed `PumpType[10]` that
+  expands to its elements (`Pump[0]`, `Pump[1]`, ...), each showing its real members; a STRING element is one STRING row. Every
+  Write button is on a real node. (*Checked.*)
+- **Arrays of single values** (`DINT[4]`, `BOOL[32]`, `DINT[2,3]`) show as one row typed `TYPE[n]` (or `TYPE[r,c]`); the Tag Browser
+  has no row for an element. Write an element from the gateway's Quick Client (Connections → OPC → Quick Client) or by POSTing its
+  path to the REST write route: `Tag[2]`, `Tag[1,2]`, and for a BOOL array `Tag[0].3` (word 0, bit 3). `Tag[3]` (the Logix address of
+  bit 3) is also accepted by the REST route only; an OPC UA client sees the bit as `Tag[0].3`. Writing the row, or an element past
+  the end or with the wrong number of indices, is refused and says what is valid. (*Checked.*)
 - **Writing `.LEN` or `.DATA[n]` of a STRING changes only that node;** the String value is not rebuilt from them. Write the
   String (through the module) and the other two follow. (*Checked.*)
 - **An OPC UA client's refused write relies on Milo's behaviour:** the module throws the `UaException` that makes the answer
