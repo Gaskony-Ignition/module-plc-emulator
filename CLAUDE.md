@@ -7,10 +7,10 @@ This file contains module-specific instructions. Shared standards are in `../CLA
 **Name**: Logix PLC Emulator
 **Module ID**: `com.inductiveautomation.opcua.drivers.logixemulator`
 **Version**: See `build.gradle.kts` (single source of truth)
-**Status**: Production Ready
+**Status**: Frozen at 11.2.0 (owner decision 23/12/2026, see `docs/PROJECT_CHARTER.md` §5): security and broken-workflow fixes only
 **Language**: Java 17
 **Framework**: Ignition SDK 8.3.0, OPC-UA Device Driver APIs
-**Purpose**: Emulates Rockwell Logix PLC tag structures from L5K/L5X exports with full UDT/AOI expansion, hierarchical OPC-UA tags, simulation engine, and hot-reload
+**Purpose**: Serves the tag structure of a Rockwell Logix L5K export (or a JSON/CSV tag list) over OPC UA with Logix-style addresses and simulated values. It runs no PLC logic.
 
 ## Project Location
 
@@ -62,13 +62,13 @@ ignition-module-plc-emulator/
 │       ├── parser/                             # File format parsers
 │       │   ├── ParserFactory.java             # Auto-detect format
 │       │   ├── L5KParser.java                 # Rockwell L5K
-│       │   ├── L5XParser.java                 # Rockwell L5X (XML)
 │       │   ├── JsonPLCParser.java             # JSON tags
 │       │   └── CsvParser.java                 # CSV variables
 │       ├── validation/                         # Upload validation
 │       └── web/                                # Gateway WebUI + REST
 │           ├── controller/                    # REST controllers
 │           └── FileUploadRoutes.java, Routes.java  # HTTP route registration
+├── test/real/                       # Real-gateway suite: Docker Ignition + Playwright + OPC UA client (`npm test`)
 └── web-ui/                          # React/TypeScript Gateway UI
     ├── package.json
     ├── webpack.config.js
@@ -78,10 +78,10 @@ ignition-module-plc-emulator/
 ### Key Components
 
 - **SimulatorModuleHook** - Module lifecycle, device registration, web route mounting
-- **ParserFactory** - Auto-detects L5K/L5X/JSON/CSV format
-- **L5KParser/L5XParser** - Full UDT expansion, AOI support, 22 predefined types
+- **ParserFactory** - Picks L5K, JSON or CSV by extension and content (`.l5x` is refused by `FileValidator`)
+- **L5KParser** - Full UDT expansion, AOI support, built-in Rockwell types
 - **OpcUaSimulationEngine** - RAMP, SINE, RANDOM, TOGGLE, STATIC patterns
-- **FileVersionManager** - Keeps last 5 versions of uploaded files
+- **FileVersionManager** - Keeps the last 5 uploads per file name
 
 ### Design Patterns
 
@@ -89,7 +89,7 @@ ignition-module-plc-emulator/
 - **FileUploadRoutes** is a thin router delegating to controllers
 - **Three rate limiters** (per-user/hour; see `RateLimiter` + `FileUploadRoutes`): file upload
   (100/hr), reads (300/hr), writes (60/hr)
-- **Hot-reload**: Incremental tag updates without device restart
+- **Hot-reload**: Tag updates without device restart
 
 ## Module Dependencies
 
@@ -106,7 +106,7 @@ ignition-module-plc-emulator/
 ## Version Management
 
 - Version defined in `build.gradle.kts` (`version = "X.Y.Z"`)
-- `syncVersion` task propagates to 15+ files (package.json, Java, docs)
+- `syncVersion` task propagates to 4 source files (web-ui package.json and lock, App.tsx footer, SystemController stats); docs carry no version
 - `syncVersion` runs automatically before `assembleModlStructure`
 
 ## Common Mistakes to Avoid
@@ -115,11 +115,11 @@ ignition-module-plc-emulator/
 - Properties files must be in exact package structure for i18n
 - Resource bundles must be registered with BundleUtil or names show as "?...?"
 - Never commit gradle.properties (contains signing credentials)
-- L5K parser is line-based; L5X parser uses XXE-protected XML
+- The L5K parser is statement-oriented (`docs/L5K-GRAMMAR.md`); no XML is parsed in the shipped module (an L5X reader exists in `src/test` only)
 
 ## Security
 
-- All XML parsing uses XXE-protected DocumentBuilderFactory
+- No XML is parsed in the shipped module
 - File upload validates content type and size
 - Path traversal protection on all file operations
 - Rate limiting on upload and read endpoints

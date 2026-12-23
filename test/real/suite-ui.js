@@ -45,7 +45,37 @@ module.exports = async function ui(C) {
     await nav.getByRole('button', { name: 'Expand sidebar' }).click();
     const expanded = /expanded/.test(await nav.getAttribute('class'));
     const w2 = await until(async () => (await width()) > 150 && (await width()), 5000, 100);
-    return pass(collapsed && expanded && w1 && w2, JSON.stringify({ collapsed, expanded, w1, w2 }));
+    // the keyboard shortcut does the same
+    await pg.keyboard.press('Control+b');
+    const byKey = await until(async () => /collapsed/.test(await nav.getAttribute('class')), 3000, 100);
+    await pg.keyboard.press('Control+b');
+    const byKeyBack = await until(async () => /expanded/.test(await nav.getAttribute('class')), 3000, 100);
+    return pass(collapsed && expanded && w1 && w2 && byKey && byKeyBack, JSON.stringify({ collapsed, expanded, w1, w2, byKey, byKeyBack }));
+  });
+
+  await check('Skip link moves keyboard focus to the main content', async () => {
+    await pg.getByRole('link', { name: 'Skip to main content' }).focus();
+    await pg.keyboard.press('Enter');
+    const focused = await pg.evaluate(() => document.activeElement && document.activeElement.id);
+    return pass(focused === 'main-content', `focused element id: ${focused}`);
+  });
+
+  await check('Status bar shows the gateway\'s device and simulating counts', async () => {
+    const rest = await K.devices(admin);
+    const sims = rest.filter((d) => d.simulating).length;
+    const bar = pg.locator('.global-status-bar');
+    const ok = await until(async () => { const t = await bar.innerText(); return t.includes(`${rest.length} device`) && t.includes(`${sims} simulating`); }, 20000);
+    return pass(ok, await bar.innerText());
+  });
+
+  await check('When the gateway says the session is gone, the page shows a login prompt that links to the gateway login', async () => {
+    const p2 = await U.ctx.newPage();
+    await p2.route('**/data/logixemulator/auth/check', (r) => r.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ authenticated: false }) }));
+    await p2.goto(C.url + '/app/logix-connection-browser', { waitUntil: 'load' });
+    const heading = await p2.getByRole('heading', { name: 'Authentication Required' }).waitFor({ timeout: 20000 }).then(() => true, () => false);
+    const href = heading && await p2.getByRole('link', { name: 'Log In to Gateway' }).getAttribute('href');
+    await p2.close();
+    return pass(heading && href === '/web/login', JSON.stringify({ heading, href }));
   });
 
   await check('Dashboard: the counts match the gateway, and the quick actions open Devices and Tags', async () => {
@@ -112,6 +142,18 @@ module.exports = async function ui(C) {
     return pass(/plant-b\.l5k/.test(chosen) && cleared && before === '' && (await K.statusOf(admin, 'UiDev')).fileName === 'ui.l5k', chosen);
   });
 
+  await check('Devices: dropping a file on the upload box chooses it, the same as the file picker', async () => {
+    await pickDevice('UiDev');
+    await pg.locator('.dm-upload-zone').evaluate((zone, text) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([text], 'dropped.l5k', { type: 'text/plain' }));
+      zone.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    }, B);
+    const chosen = await view.locator('.dm-upload-filename').innerText({ timeout: 10000 });
+    await view.getByRole('button', { name: 'Clear' }).click();
+    return pass(/dropped\.l5k/.test(chosen) && K.md5('UiDev.dropped.l5k') === '', chosen);
+  });
+
   await check('Devices: Upload applies the chosen file — it is on disk, the device runs it, OPC UA serves the new tags', async () => {
     await pickDevice('UiDev');
     await pg.locator('input[type=file]').setInputFiles({ name: 'plant-b.l5k', mimeType: 'text/plain', buffer: Buffer.from(B) });
@@ -158,6 +200,9 @@ module.exports = async function ui(C) {
     await view.getByRole('button', { name: 'Delete PLC File' }).click();
     const dlg = pg.getByRole('dialog');
     const text = await dlg.innerText();
+    await pg.keyboard.press('Escape'); // Escape closes the dialog without deleting
+    const escaped = await dlg.waitFor({ state: 'detached', timeout: 5000 }).then(() => true, () => false);
+    await view.getByRole('button', { name: 'Delete PLC File' }).click();
     await dlg.getByRole('button', { name: 'Cancel' }).click();
     const kept = K.md5('UiDev.plant-b.l5k') !== '';
     await view.getByRole('button', { name: 'Delete PLC File' }).click();
@@ -165,7 +210,7 @@ module.exports = async function ui(C) {
     await view.getByText(/The PLC file for UiDev was deleted\. The device is still configured/).waitFor({ timeout: 15000 });
     const s = await K.statusOf(admin, 'UiDev');
     const gone = await read('UiDev', 'Reloaded_Tag');
-    return pass(/Delete the PLC file UiDev\.plant-b\.l5k from device UiDev/.test(text) && /device stays configured/.test(text) && kept
+    return pass(/Delete the PLC file UiDev\.plant-b\.l5k from device UiDev/.test(text) && /device stays configured/.test(text) && escaped && kept
       && K.md5('UiDev.plant-b.l5k') === '' && s.hasFile === false && gone.status === 'BadNodeIdUnknown' && (await K.deviceNamed(admin, 'UiDev')) !== undefined,
     JSON.stringify({ text, kept, s: s.status, gone: gone.status }));
   });

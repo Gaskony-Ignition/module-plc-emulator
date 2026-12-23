@@ -5,6 +5,60 @@ All notable changes to the Logix PLC Emulator module will be documented in this 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [11.2.0] - 23/12/2026
+This is the last planned release. The module is narrowed to what it does (it serves the tag structure of an
+L5K export over OPC UA with simulated values; it runs no PLC logic) and frozen. See `docs/PROJECT_CHARTER.md`.
+
+### Removed
+- **The Diagnostics page** (the log viewer) and its route `GET /data/logixemulator/system/logs`, which read the
+  gateway's `system_logs.idb` directly. Use the gateway's own Diagnostics → Logs and filter for `logixemulator`.
+  The `sqlite-jdbc` dependency (12 MB of the module) went with it.
+- **The standalone full-page view** (`/res/logixemulator/standalone.html`, the sidebar's *Dedicated Page* button and
+  the React UMD files copied for it) and the redirect page `mounted/index.html`, which pointed at a route that no longer existed.
+- **`plc-file-upload.js`**, injected into the device form to add an *Upload PLC File* button. The 8.3 form has no file
+  field for it to attach to, so it only polled the page every second. Upload a file on the module's Devices page.
+- **`L5XParser` from the shipped module.** Nothing could reach it (an `.l5x` upload has been refused since 11.0.0). It
+  now lives in `src/test` only, as the reader for the L5X test corpus; its own tests and the XXE fixtures were deleted.
+- The sidebar's *Beta* badge on Simulation, now that every simulation action has a real-gateway test.
+- Docs: `ARCHITECTURE.md`, `TESTING.md`, `API_REFERENCE.md`, `QUICK_START.md`, `BUILD.md`, `SIGNING.md`, `SECURITY.md`,
+  `KNOWN_ISSUES.md` and the README are rewritten to match the code. `DEVELOPMENT.md`, `TAG_CREATION_FLOW.md` and
+  `SECURITY_TESTING.md` are deleted (out of date: they described removed features and files that are not in the repository).
+  `syncVersion` no longer edits docs, which carry no version number.
+
+### Fixed
+- **Deleting a device's file, and a full rebuild on reload, left the old tags live on the OPC UA server.** The code that
+  removes a device's nodes matched an identifier format the module no longer uses, so it removed nothing.
+- **Tag Search did nothing.** The page sent `search=` and the route ignored it. The flat tag list now filters by path.
+- **The Tag Browser never showed a tag as simulating.** `/tags/simulated` returned OPC UA identifiers where the page compared
+  tree paths. It now returns tree paths.
+- **Enable All simulated read-only tags,** changing values an export marks as not writable. They are skipped and counted in
+  `skippedReadOnly`, as the by-scope route already did.
+- **Writing text to a numeric tag stored the text** and changed the node's data type for every client. It is now refused with
+  `400` and says what to enter.
+- **The Devices page named the wrong file.** It showed the file name the device was created with, not the file in use.
+- **The Tag Browser showed the values from the export until Live was switched on,** and again after a write. It now reads
+  the current values on load, on Refresh and after a write, and formats live values the same as static ones.
+- **The per-user rate limit was per address.** Every signed-in user appeared as `anon-<address>`. It now uses the gateway user.
+
+### Changed (what the user sees)
+- *Delete Device* is now **Delete PLC File** and says so: it deletes the file and the tags, not the device, and cannot be
+  undone from the page. The button is disabled when the device has no file.
+- Every failure on the page now shows the gateway's own explanation and what to do next, instead of `HTTP 409`, a blank list, or
+  a replaced page: device and tag lists, tag opening, writes (kept open in the dialog), simulation actions, versions, deletes,
+  copy-path (with a fallback for gateways on plain http), uploads (with the parse warning, if any) and an unreachable gateway.
+- The device form's Parser Type help names the formats (`ROCKWELL` is an L5K export); the driver description says it runs no PLC
+  logic; validation messages say what to enter; the CSV label exists. Help text that named a button that does not exist is gone.
+- Empty states on the Dashboard, Devices and Simulation pages say how to create a device in the 8.3 menu.
+- Simulation: *Global* and *Programs* are now *Start Global* and *Start Programs*; the "switched off" and "engine not running"
+  notices say what to change.
+- Upload errors for an empty file, a file over the limit and a failed save say what to do.
+
+### Added
+- `test/real`: a suite that runs the module on a throwaway Ignition 8.3.10 gateway in Docker and drives it: every REST route, the
+  gateway's device pages and the module's page in Chromium, and a real OPC UA client against the gateway's own OPC UA server
+  (browse, read, write, subscribe, hot reload). One command: `cd test/real && npm install && npm test`. `docs/TESTING.md` is the
+  action inventory.
+
 ## [11.1.9] - 2026-12-11
 ### Security
 - **Changing state now needs the Administrator role.** Upload, delete, revert, tag write, per-tag

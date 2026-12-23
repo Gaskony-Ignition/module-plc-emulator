@@ -41,7 +41,9 @@ module.exports = async function config(C) {
   await check('Create a device on Connections > Devices > Connections: the form shows what each setting means, and the module builds the device', async () => {
     await gotoList();
     await pg.getByRole('button', { name: 'Create Device Connection' }).click();
-    await pg.getByText('Logix PLC Emulator').last().click();
+    const driver = pg.getByRole('radio', { name: /Logix PLC Emulator/ });
+    await driver.check();
+    const pickerText = await pg.locator('label', { has: driver }).innerText();
     await pg.getByRole('button', { name: /Next/i }).click();
     await pg.locator('input[name=name]').fill(NAME);
     const form = await pg.locator('body').innerText();
@@ -53,7 +55,8 @@ module.exports = async function config(C) {
     const shown = await until(async () => { const t = await rowOf(NAME).innerText(); return /Logix PLC Emulator/.test(t) && t; }, 15000, 500) || await rowOf(NAME).innerText();
     return pass(res && res.config.profile.type === 'com.gaskony.logixemulator.LogixEmulator' && res.config.settings.parser.parserType === 'ROCKWELL'
       && dev && /Waiting for file upload/.test(dev.status) && /Logix PLC Emulator/.test(shown)
-      && /ROCKWELL \(an L5K export from Studio 5000\), JSON or CSV/.test(form) && !/Connection Browser|Upload PLC File/.test(form),
+      && /ROCKWELL \(an L5K export from Studio 5000\), JSON or CSV/.test(form) && !/Connection Browser|Upload PLC File/.test(form)
+      && /does not run any PLC logic/.test(pickerText),
     JSON.stringify({ type: res && res.config.profile.type, dev, shown: shown.replace(/\n/g, ' ') }));
   });
 

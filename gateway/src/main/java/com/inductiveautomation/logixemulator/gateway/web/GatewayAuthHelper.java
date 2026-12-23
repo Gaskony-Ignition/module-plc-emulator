@@ -149,8 +149,9 @@ public final class GatewayAuthHelper {
     // -------------------------------------------------------------------------
 
     /**
-     * Get username from request.
-     * Falls back to "anon-{ip}" since Ignition data routes don't populate remoteUser/userPrincipal.
+     * Get username from request. Ignition data routes don't populate remoteUser/userPrincipal, but the
+     * route context's actor is the signed-in gateway user, so the per-user rate limits use that;
+     * only a caller with no identity at all falls back to "anon-{ip}".
      */
     public static String getUsername(RequestContext ctx) {
         var req = ctx.getRequest();
@@ -159,6 +160,10 @@ public final class GatewayAuthHelper {
         }
         if (req.getUserPrincipal() != null) {
             return req.getUserPrincipal().getName();
+        }
+        String actor = ctx.getActor();
+        if (actor != null && !actor.isEmpty() && !"unknown".equalsIgnoreCase(actor)) {
+            return actor;
         }
         return "anon-" + getClientIP(ctx);
     }

@@ -34,7 +34,7 @@ On a clean Ignition 8.3 gateway with a signed `.modl`:
 3. Assign simulation patterns to tags → values change accordingly in tag browser
 4. Re-upload a modified export → hot-reload updates tags without device restart
 5. Tag writes from Ignition round-trip correctly
-6. Upload/read/write endpoints validated + rate-limited; XML parsing XXE-proof
+6. Upload/read/write endpoints validated and rate-limited; changing routes need the Administrator role; no XML is parsed
 7. File version manager retains the last 5 uploads and can revert
 
 The checklist is verified on a clean Ignition gateway with the signed `.modl`
@@ -55,7 +55,8 @@ construct that fails to parse, or a deliberately chosen candidate feature
 | EtherNet/IP / CIP wire-protocol emulation | Ignition binds via OPC-UA; protocol emulation is a different product |
 | Other PLC families as shipped features (Siemens, Codesys, …) | Designed-for but not built: the parser/addressing boundary (`AddressPolicy` seam) must stay vendor-pluggable, but no new family is implemented until a real export file and a real device are available to verify against |
 | Physics/process simulation models | Pattern generators are the boundary; process sims belong outside |
-| Rockwell L5X (Studio 5000 XML export) as a shipped format | L5K is the one supported Rockwell format — every real acceptance file is L5K, and shipping a second, unverified format misdirects users into an untested path. `L5XParser` is retained internally as the reference implementation the L5K parser is held to (`AoiCrossFormatEquivalenceTest`), not as a user-facing format |
+| Rockwell L5X (Studio 5000 XML export) as a shipped format | L5K is the one supported Rockwell format — every real acceptance file is L5K, and shipping a second, unverified format misdirects users into an untested path. A test-only L5X reader lives in `gateway/src/test` so the address-space and AOI-equivalence tests can keep using the real-world L5X corpus; it is not in the shipped module |
+| A log viewer, a standalone full-page view, or anything else that reads the gateway's own logs or files outside `data/logix-emulator/` | Removed in 11.2.0; the gateway's own Diagnostics → Logs already does it, with the platform's permissions |
 
 ---
 
@@ -64,3 +65,10 @@ construct that fails to parse, or a deliberately chosen candidate feature
 §2.2 requires swap-compatibility — every NodeId path the emulator emits must
 match Ignition's native Logix driver addressing for the same tag, so bindings
 survive replacing the emulated device with the real PLC.
+
+## 5. Status: frozen (23/12/2026)
+
+Owner decision: **narrow and freeze.** 11.2.0 is the last planned release. The module serves the tag structure of
+an L5K export over OPC UA with simulated values, and runs no PLC logic. After 11.2.0 a release needs a reason from §3
+(a broken §2 workflow, a security issue, a new Ignition version, an export construct that fails to parse). The
+"deliberately chosen candidate feature" clause in §3 is withdrawn.

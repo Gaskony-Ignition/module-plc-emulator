@@ -10,7 +10,6 @@ java {
 }
 
 dependencies {
-    implementation(projects.common)
     compileOnly(libs.ignition.common)
     compileOnly(libs.ignition.gateway.api)
 

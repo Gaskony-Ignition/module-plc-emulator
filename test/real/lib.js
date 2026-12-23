@@ -7,9 +7,9 @@ async function getBrowser() { if (!browser) browser = await launch(); return bro
 
 // A signed-in browser context for one gateway user. A fresh gateway greets its first visitor with a
 // Quick Start dialog that blocks the Log In button.
-async function session(gw, user, password, viewport) {
+async function session(gw, user, password, viewport, deviceScaleFactor = 1) {
   const b = await getBrowser();
-  const ctx = await b.newContext({ viewport: viewport || { width: 1366, height: 640 } });
+  const ctx = await b.newContext({ viewport: viewport || { width: 1366, height: 640 }, deviceScaleFactor });
   const pg = await ctx.newPage();
   await pg.goto(gw + '/web/home', { waitUntil: 'load', timeout: 90000 });
   const no = pg.getByText('No thanks');

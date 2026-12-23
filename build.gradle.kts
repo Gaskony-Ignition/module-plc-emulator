@@ -13,7 +13,7 @@ configure<org.owasp.dependencycheck.gradle.extension.DependencyCheckExtension> {
     analyzers.assemblyEnabled = false
 }
 
-version = "11.1.9"
+version = "11.2.0"
 group = "com.gaskony"
 
 allprojects {
@@ -26,13 +26,12 @@ ignitionModule {
     name.set("Logix PLC Emulator")
     id.set("com.inductiveautomation.opcua.drivers.logixemulator")
     moduleVersion.set(project.version.toString())
-    moduleDescription.set("Rockwell Logix PLC emulator for Ignition. Emulates CompactLogix/ControlLogix tag structures from L5K/L5X exports with full UDT/AOI expansion, hierarchical OPC-UA tags, hot-reload with incremental updates, simulation engine, and file versioning.")
+    moduleDescription.set("Serves the tag structure of a Rockwell Logix L5K export (or a JSON or CSV tag list) over OPC UA with Logix-style addresses and simulated values. It does not run any PLC logic.")
     requiredIgnitionVersion.set("8.3.0")
     freeModule.set(true)
 
     projectScopes.putAll(mapOf(
-        ":gateway" to "G",
-        ":common" to "G"
+        ":gateway" to "G"
     ))
 
     hooks.putAll(mapOf(
@@ -95,7 +94,7 @@ subprojects {
 // ── Version sync ──────────────────────────────────────────────────────────────
 tasks.register("syncVersion") {
     group = "versioning"
-    description = "Syncs project.version to all files that embed it"
+    description = "Syncs project.version to the source files that embed it (web UI package files, the stats route and the page footer)"
     // Captured at configuration time: reading Task.project inside doLast is
     // deprecated in Gradle 9 and fails in Gradle 10.
     val ver = project.version.toString()
@@ -116,61 +115,7 @@ tasks.register("syncVersion") {
             Regex("""\.put\("moduleVersion",\s*"[^"]+"\)"""), """.put("moduleVersion", "$ver")""")
         sync(file("web-ui/src/App.tsx"),
             Regex("""const MODULE_VERSION = "[^"]+""""), """const MODULE_VERSION = "$ver"""")
-        sync(file("README.md"),
-            Regex("""(?m)^\*\*Version\*\*:\s*v[\d.]+"""), "**Version**: v${ver}")
-
-        // ── Markdown docs ────────────────────────────────────────────────────
-        sync(file("docs/QUICK_START.md"),
-            Regex("""LogixPLCEmulator-[\d.]+\.modl"""), "LogixPLCEmulator-${ver}.modl")
-        sync(file("docs/QUICK_START.md"),
-            Regex("""(?m)^\*\*Module Version:\*\*\s+[\d.]+"""), "**Module Version:** ${ver}")
-
-        sync(file("docs/TESTING.md"),
-            Regex("""Testing Guide v[\d.]+"""), "Testing Guide v${ver}")
-        sync(file("docs/TESTING.md"),
-            Regex("""(?m)^\*\*Version\*\*:\s+[\d.]+"""), "**Version**: ${ver}")
-        sync(file("docs/TESTING.md"),
-            Regex("""(?m)^\*\*Module Version\*\*:\s+[\d.]+"""), "**Module Version**: ${ver}")
-        sync(file("docs/TESTING.md"),
-            Regex("""(?m)^- \*\*Version\*\*:\s+[\d.]+"""), "- **Version**: ${ver}")
-
-        sync(file("docs/DEVELOPMENT.md"),
-            Regex("""version = "[\d.]+""""), """version = "${ver}"""")
-
-        sync(file("docs/BUILD.md"),
-            Regex("""version = "[\d.]+""""), """version = "${ver}"""")
-
-        sync(file("docs/KNOWN_ISSUES.md"),
-            Regex("""(?m)^## Current Version:\s+v[\d.]+"""), "## Current Version: v${ver}")
-        sync(file("docs/KNOWN_ISSUES.md"),
-            Regex("""should show v[\d.]+"""), "should show v${ver}")
-        sync(file("docs/KNOWN_ISSUES.md"),
-            Regex("""e\.g\., v[\d.]+"""), "e.g., v${ver}")
-
-        sync(file("docs/PLAN.md"),
-            Regex("""(?m)^## Current State \(v[\d.]+\)"""), "## Current State (v${ver})")
-        sync(file("docs/PLAN.md"),
-            Regex("""\(v[\d.]+ release\)"""), "(v${ver} release)")
-
-        sync(file("docs/ARCHITECTURE.md"),
-            Regex("""Logix PLC Emulator \(v[\d.]+\)"""), "Logix PLC Emulator (v${ver})")
-        sync(file("docs/ARCHITECTURE.md"),
-            Regex("""(?m)^\*\*Module Version\*\*:\s+[\d.]+"""), "**Module Version**: ${ver}")
-
-        sync(file("docs/API_REFERENCE.md"),
-            Regex("""(?m)^\*\*Version\*\*:\s+[\d.]+"""), "**Version**: ${ver}")
-        sync(file("docs/API_REFERENCE.md"),
-            Regex(""""moduleVersion":\s*"[\d.]+""""), """"moduleVersion": "${ver}"""")
-
-        sync(file("docs/SECURITY_TESTING.md"),
-            Regex("""(?m)^\*\*Version\*\*:\s+[\d.]+"""), "**Version**: ${ver}")
-        sync(file("docs/SECURITY_TESTING.md"),
-            Regex("""(?m)^\*\*Module Version\*\*:\s+[\d.]+"""), "**Module Version**: ${ver}")
-
-        sync(file("docs/TAG_CREATION_FLOW.md"),
-            Regex("""(?m)^>\s*\*\*Version\*\*:\s+[\d.]+"""), "> **Version**: ${ver}")
-
-
+        // Docs carry no version number (the changelog and the module itself are the record), so there is nothing to sync there.
         logger.lifecycle("syncVersion: all files set to $ver")
     }
 }

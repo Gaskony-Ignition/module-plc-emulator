@@ -1,5 +1,7 @@
 # ADDRESSING.md — Normative NodeId / Browse Grammar for the Logix PLC Emulator
 
+> **Reference note (11.2.0).** This is a design record. Where it mentions L5X or `L5XParser`, that is the L5X reader in `gateway/src/test`, which supplies the real-world corpus the fidelity tests run on; the shipped module reads L5K, JSON and CSV only.
+
 **Task:** C0 of the v10.0.0 fidelity plan. This is the single normative document
 the Stage C fidelity fixes (C1–C6) and their `@Tag("fidelity")` tests are written
 against. It defines the exact OPC-UA **NodeId identifier** string the emulator must
@@ -46,7 +48,7 @@ policy without touching the node-creation machinery. The boundary sits in three 
 
 ```
   ┌─────────────────────────┐   vendor-specific   parses one export format into the
-  │  Parser  (L5XParser, …) │   ───────────────►  common parsed-tag model (JSON):
+  │  Parser  (L5KParser, …) │   ───────────────►  common parsed-tag model (JSON):
   └─────────────────────────┘                     scope, name, base type, dims,
               │  parsed-tag model (vendor-neutral)  members[], externalAccess, …
               ▼

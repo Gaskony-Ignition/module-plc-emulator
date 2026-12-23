@@ -209,7 +209,7 @@ module.exports = async function rest(C) {
     JSON.stringify({ r: r.json, s, tags: tags.totalTags, gone, again: again.json }));
   });
 
-  await check('Mutating routes are rate limited per user: the 61st write inside the hour is refused with 429 and the page-ready message', async () => {
+  await check('Mutating routes are rate limited per user: the 61st write inside the hour is refused with 429', async () => {
     // plc-admin-limit is used for nothing else, so its hourly budget of 60 writes starts full
     const codes = [];
     for (let i = 0; i < 61; i++) codes.push((await K.post(C.limited, `/device/${DEV}/simulation/all`, { enabled: false })).status);
