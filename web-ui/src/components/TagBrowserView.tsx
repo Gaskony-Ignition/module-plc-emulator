@@ -452,9 +452,7 @@ function TagBrowserView() {
       addToast('Tag written successfully')
       setWriteModal(null)
       await fetchLiveOnce(selectedDevice)
-      // Refresh tree/flat
-      if (viewMode === 'tree') await loadRootTags(selectedDevice)
-      else await loadFlatTags(selectedDevice, 0, debouncedSearch)
+      // Values come from the live read above; reloading the tree here would collapse everything the person had opened
     } catch (err: unknown) {
       setWriteError(`The value was not written. ${messageOf(err, 'Try again.')}`)
     } finally {
