@@ -214,8 +214,8 @@ module.exports = async function rest(C) {
     const codes = [];
     for (let i = 0; i < 61; i++) codes.push((await K.post(C.limited, `/device/${DEV}/simulation/all`, { enabled: false })).status);
     const next = await K.post(C.limited, `/device/${DEV}/simulation/all`, { enabled: false });
-    const other = await K.post(admin, `/device/${DEV}/simulation/all`, { enabled: false }); // another user is not affected
-    return pass(codes.slice(0, 60).every((c) => c === 200) && codes[60] === 429 && next.status === 429 && /Rate limit exceeded/.test(next.json.error) && other.status === 200,
+    const other = await K.post(admin, `/device/${DEV}/simulation/all`, { enabled: false }); // another user is not affected (409: this device has no file now, which is not what is being tested)
+    return pass(codes.slice(0, 60).every((c) => c !== 429) && codes[60] === 429 && next.status === 429 && /Rate limit exceeded/.test(next.json.error) && other.status !== 429,
       JSON.stringify({ first60: [...new Set(codes.slice(0, 60))], sixtyFirst: codes[60], next: next.json, other: other.status }));
   });
 

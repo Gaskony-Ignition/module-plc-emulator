@@ -183,8 +183,8 @@ module.exports = async function ui(C) {
     await pickDevice('UiDev');
     await view.getByText(/\d+ \/ 5 kept/).waitFor();
     const rows = await view.locator('.dm-versions-row').count();
-    // the row to go back to is the snapshot of the first upload (B), recognised by its size
-    const older = view.locator('.dm-versions-row', { hasText: new RegExp(`\\b${Buffer.byteLength(B)}\\.0 B\\b`) }).getByRole('button', { name: 'Revert' });
+    // the list is newest first (the file in use, then snapshots), so the last row is the snapshot of the first upload (B)
+    const older = view.locator('.dm-versions-row').last().getByRole('button', { name: 'Revert' });
     await older.click();
     await pg.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
     const afterCancel = K.md5('UiDev.plant-b.l5k');

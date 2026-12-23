@@ -54,7 +54,7 @@ device is swapped for the real one. If you need the PLC's *behaviour*, use a PLC
 3. **Upload the file.** Connections → **Logix PLC Emulator → Devices** (the module's own page).
    Choose the device, drop or choose the L5K file and press *Upload*. The device goes to
    *Running* and its tags appear on the **Tags** page and on the OPC UA server.
-4. **Use the tags.** Browse `[<DeviceName>]` in the OPC UA Quick Client (Connections → OPC → Quick Client),
+4. **Use the tags.** Browse `[<DeviceName>]` in the OPC UA Quick Client (Connections → OPC → Quick Client; look under *Devices*),
    or bind to it from a Designer tag or script. To make values move, tick **Enable Simulation**
    in the device settings, then use the module's **Simulation** page.
 
@@ -69,13 +69,12 @@ Connections → Logix PLC Emulator → Devices (also `/app/logix-connection-brow
 - **Tags**: tree or flat view of a device's tags, search, live values, write a value, start or stop simulation of one tag, copy a tag's path.
 - **Simulation**: start or stop simulation for every tag, for the controller tags or for the program tags, or one tag at a time.
 
-The screenshots are of a synthetic demo plant (`test/real/fixtures/demo-plant.l5k`: generic pumps, valves and tanks, 392 tags) on a 8.3.10 gateway.
+The screenshots are of a synthetic demo plant (`test/real/fixtures/demo-plant.l5k`: generic pumps, valves and tanks, 392 tags) on an 8.3.10 gateway, recaptured by `test/real/screenshots.js`. `Packaging_PLC` was given a truncated export, so it shows an error and has no tags.
 
 ![Dashboard](docs/images/connection-browser-dashboard.png)
 ![Tag Browser](docs/images/tag-browser-live-tree.png)
 ![Simulation](docs/images/simulation-control.png)
 ![Device connection in Gateway Config](docs/images/opc-device-connections.png)
-![Emulated tags in the OPC UA Quick Client](docs/images/opc-ua-quick-client.png)
 
 ## Formats
 
