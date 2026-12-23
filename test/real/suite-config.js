@@ -59,7 +59,8 @@ module.exports = async function config(C) {
     const form = await pg.locator('body').innerText();
     await pg.getByRole('button', { name: 'Create Device Connection' }).last().click();
     const res = await until(async () => { const r = await K.resource(admin, NAME); return r.status === 200 && r.json; }, 20000);
-    const dev = await until(() => K.deviceNamed(admin, NAME), 20000);
+    // the device reports "Starting" until it has started (longer on 2027); read its status once it has left that state
+    const dev = await until(async () => { const d = await K.deviceNamed(admin, NAME); return d && !/^Starting/.test(d.status) && d; }, 30000);
     await gotoList();
     // the grid fills the Driver column in once the driver's display name has loaded
     const shown = await until(async () => { const t = await rowOf(NAME).innerText(); return /Logix PLC Emulator/.test(t) && t; }, 15000, 500);
@@ -87,7 +88,8 @@ module.exports = async function config(C) {
 
   await check('Edit a device: Enable Simulation, Update Interval and Default Pattern are saved and switch the engine on', async () => {
     await openEdit(NAME);
-    await pg.locator('input[id="enabled-input"]').nth(1).check();
+    // 8.3 gives the General Enabled box and the simulation box the same id; 2027 gives it to the simulation box only. The last is the simulation box on both.
+    await pg.locator('input[id="enabled-input"]').last().check();
     await pg.locator('input[name="config.settings.simulation.updateInterval"]').fill('500');
     await pick('pattern', 'RAMP');
     await save();

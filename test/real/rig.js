@@ -1,4 +1,4 @@
-// A throwaway Ignition 8.3 gateway in Docker with the unsigned module installed. The container is
+// A throwaway Ignition gateway in Docker (8.3, or 2027 when IGNITION_IMAGE names a 2027 image) with the module installed. The container is
 // always removed when the run ends, including when it fails.
 //
 // How 8.3 takes a third-party module (verified against inductiveautomation/ignition:8.3.10):
@@ -12,7 +12,12 @@
 // everyday runs use build/*.unsigned.modl). The gateway then starts WITHOUT the unsigned flag. A signed module on 8.3.10 never shows the
 // commissioning page's Trust step, so the acceptance is recorded the way the gateway records it: the file goes in data/var/ignition/modl/
 // and data/modules.json gets an entry keyed by the module id with the SHA-1 of the first certificate in certificates.p7b (and the licence CRC32, if module.xml
-// names a licence). This route has not been run against a real signed build here: see docs/TESTING.md.
+// names a licence). The same route serves 2027: a certFingerprint already in modules.json skips its quarantine.
+//
+// Two files per release: LogixPLCEmulator-<v>.modl for 8.3 and LogixPLCEmulator-<v>-ignition2027.modl for 2027 (./gradlew build
+// -Ptarget2027). A 2027 image gets the 2027 file, any other the 8.3 file; the module.xml of the file installed must require the
+// image's major version, or the run stops before a container starts. withGateway(fn, { wrong: true }) installs the other
+// version's file on purpose (refusal.js).
 // Nothing here is written to the host by a container: there are no bind mounts, and files are
 // read out of the container with `docker exec cat`, never `docker cp` out of it (which can leave files owned by the container's user).
 const { spawnSync } = require('node:child_process');
@@ -23,6 +28,7 @@ const path = require('node:path');
 
 const REPO = path.resolve(__dirname, '..', '..');
 const IMAGE = process.env.IGNITION_IMAGE || 'inductiveautomation/ignition:8.3.10';
+const is2027 = (image) => /:2027\./.test(image);
 const HOME = '/usr/local/bin/ignition';
 const MODULE_ID = 'com.inductiveautomation.opcua.drivers.logixemulator';
 // one container per run, so a second run (or a gateway someone left up) is never removed by this one
@@ -87,23 +93,40 @@ function firstCertFingerprint(p7b) {
   return crypto.createHash('sha1').update(der).digest('hex');
 }
 // The release file to install: it must be signed. Returns what modules.json needs to accept it.
-function modlToInstall() {
+// The major version a .modl requires ("8" or "2027"), from its module.xml.
+function requiredMajor(file) {
+  const z = zipEntries(file);
+  const m = z['module.xml'] && /<requiredIgnitionVersion>\s*([0-9]+)\./.exec(z['module.xml']().toString('utf8'));
+  if (!m) throw new Error(`${file} has no requiredIgnitionVersion in module.xml`);
+  return m[1];
+}
+function modlToInstall(wrong = false) {
   const file = process.env.PLC_MODL;
-  if (file === undefined) return { file: findModl(), signed: false };
+  const want = is2027(IMAGE) !== wrong ? '2027' : '8';
+  const checkMajor = (f) => {
+    const got = requiredMajor(f);
+    if (got !== want) throw new Error(`${path.basename(f)} requires Ignition ${got}.x but this run needs the file for ${want === '2027' ? '2027' : '8.3'} on ${IMAGE}${wrong ? ' (wrong-file run)' : ''}`);
+    return f;
+  };
+  if (file === undefined) return { file: checkMajor(findModl(want === '2027')), signed: false };
   if (file === '') throw new Error('PLC_MODL is set but empty: give the absolute path of the signed .modl, or unset it to test the unsigned build');
   if (!path.isAbsolute(file) || !fs.existsSync(file)) throw new Error(`PLC_MODL must be the absolute path of an existing .modl file, got ${file}`);
   const z = zipEntries(file);
   if (!z['certificates.p7b']) throw new Error(`PLC_MODL ${file} is not signed (no certificates.p7b). Unset PLC_MODL to test the unsigned build.`);
+  checkMajor(file);
   const entry = { onStartup: 'enabled', certFingerprint: firstCertFingerprint(z['certificates.p7b']()) };
   const lic = z['module.xml'] && /<license>\s*([^<\s][^<]*?)\s*<\/license>/.exec(z['module.xml']().toString('utf8'));
   if (lic) { if (!z[lic[1]]) throw new Error(`module.xml names the licence ${lic[1]} but the file has no such entry`); entry.licenseAgreementHash = crc32(z[lic[1]]()); }
   return { file, signed: true, entry };
 }
 
-function findModl() {
+function findModl(for2027) {
   const dir = path.join(REPO, 'build');
-  const found = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^LogixPLCEmulator-.*\.unsigned\.modl$/.test(f)) : [];
-  if (found.length !== 1) throw new Error(`expected one LogixPLCEmulator-*.unsigned.modl in build/ (run ./gradlew build), found ${found.length}`);
+  const all = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^LogixPLCEmulator-.*\.unsigned\.modl$/.test(f)) : [];
+  const found = all.filter((f) => f.endsWith('-ignition2027.unsigned.modl') === for2027);
+  if (found.length !== 1) {
+    throw new Error(`expected one ${for2027 ? 'LogixPLCEmulator-*-ignition2027.unsigned.modl in build/ (run ./gradlew build -Ptarget2027)' : 'LogixPLCEmulator-*.unsigned.modl (not -ignition2027) in build/ (run ./gradlew build)'}, found ${found.length}`);
+  }
   return path.join(dir, found[0]);
 }
 
@@ -133,14 +156,32 @@ async function commission(url) {
   } finally { await b.close(); }
 }
 
+// Asks the gateway (signed in as admin, on its Modules page) what state the module is in and stops unless it is Running.
+// Both versions list modules at /app/platform/system/modules.
+async function reportModule(url, password) {
+  const L = require('./lib');
+  const s = await L.session(url, 'admin', password);
+  try {
+    await s.pg.goto(url + '/app/platform/system/modules', { waitUntil: 'networkidle' });
+    await s.pg.getByText('Logix PLC Emulator').first().waitFor({ timeout: 30000 }).catch(() => {});
+    // read as page text, the row up to the next module's name
+    const text = (await s.pg.locator('body').innerText()).replace(/\s+/g, ' ');
+    const i = text.indexOf('Logix PLC Emulator');
+    const row = i < 0 ? '' : text.slice(i, i + 60);
+    console.log(`module on ${IMAGE}, Modules page: "${row}"`);
+    if (!/running|active/i.test(row)) throw new Error(`the module is not Running on ${IMAGE}: "${row}"`);
+  } finally { await s.ctx.close(); }
+}
+
 // Brings a gateway up with the module installed, runs fn({url, opcUrl, password, exec}), removes it.
-// KEEP_GATEWAY=1 leaves it running afterwards (development only).
-async function withGateway(fn) {
+// KEEP_GATEWAY=1 leaves it running afterwards (development only). { wrong: true } installs the other version's file
+// and hands fn the gateway as it comes up, without asking for the module to run.
+async function withGateway(fn, { wrong = false } = {}) {
   const HTTP_PORT = process.env.GATEWAY_PORT || await freePort();
   const OPC_PORT = process.env.OPCUA_PORT || await freePort();
   const url = `http://localhost:${HTTP_PORT}`;
   const password = crypto.randomBytes(15).toString('base64url'); // never written to a file or logged
-  const modl = modlToInstall(); // fail before a container exists if the file is wrong
+  const modl = modlToInstall(wrong); // fail before a container exists if the file is wrong
   // a signed module goes where the gateway keeps modules it has accepted; the unsigned one where the commissioning page finds it
   const inContainer = modl.signed ? `${HOME}/data/var/ignition/modl/${path.basename(modl.file)}` : `${HOME}/user-lib/modules/LogixPLCEmulator-unsigned.modl`;
   sh('docker', ['rm', '-f', NAME], { allowFail: true });
@@ -167,6 +208,13 @@ async function withGateway(fn) {
     exec(`cat > ${sc}`, { input: JSON.stringify(cfg, null, 2) });
     docker('exec', '-u', '0', NAME, 'chown', '-R', 'ignition:ignition', `${HOME}/user-lib/modules`, `${HOME}/data/var/ignition`, `${HOME}/data/modules.json`, `${HOME}/data/config`);
     docker('restart', NAME);
+    if (wrong) {
+      // the other version's file: report whatever the gateway did with it (an unsigned file may still raise the Trust step first)
+      await until(url, (s) => s.state === 'RUNNING', 'RUNNING after the wrong file was installed');
+      if ((await status(url)).details === 'COMMISSIONING') { await commission(url); await until(url, (s) => s.state === 'RUNNING' && !s.details, 'RUNNING after the Trust step'); }
+      await new Promise((r) => setTimeout(r, 8000));
+      return await fn({ url, password, exec, file: modl.file });
+    }
     if (modl.signed) {
       // accepted by modules.json, so there is no Trust step: the gateway must simply come up with the module running
       await until(url, (s) => s.state === 'RUNNING' && !s.details, 'RUNNING with the signed module');
@@ -179,10 +227,11 @@ async function withGateway(fn) {
       await commission(url);
       await until(url, (s) => s.state === 'RUNNING' && !s.details, 'RUNNING with the module');
     }
+    await reportModule(url, password);
     if (process.env.KEEP_GATEWAY) console.log(`gateway kept: container ${NAME}, ${url}`);
     return await fn({ url, opcUrl: `opc.tcp://localhost:${OPC_PORT}`, password, exec });
   } finally {
     if (!process.env.KEEP_GATEWAY) sh('docker', ['rm', '-f', NAME], { allowFail: true });
   }
 }
-module.exports = { _parse: { zipEntries, crc32, firstCertFingerprint, modlToInstall }, withGateway, commission, exec, docker, sh, until, status, REPO, NAME, HOME, MODULE_ID };
+module.exports = { _parse: { zipEntries, crc32, firstCertFingerprint, modlToInstall, requiredMajor }, IMAGE, is2027, withGateway, commission, exec, docker, sh, until, status, REPO, NAME, HOME, MODULE_ID };
