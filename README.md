@@ -45,7 +45,7 @@ device is swapped for the real one. If you need the PLC's *behaviour*, use a PLC
 
 ## How to use it
 
-1. **Install.** Gateway Config → Platform → System → Modules → *Install or Upgrade Module*, and pick the `.modl`.
+1. **Install.** Platform → System → Modules → *Install or Upgrade Module*, and pick the `.modl`.
    (An unsigned build also needs the gateway started with `-Dignition.allowunsignedmodules=true`
    and its certificate trusted on the commissioning page.)
 2. **Create a device.** Connections → Devices → Connections → *Create Device Connection* →
@@ -74,7 +74,7 @@ The screenshots are of a synthetic demo plant (`test/real/fixtures/demo-plant.l5
 ![Dashboard](docs/images/connection-browser-dashboard.png)
 ![Tag Browser](docs/images/tag-browser-live-tree.png)
 ![Simulation](docs/images/simulation-control.png)
-![Device connection in Gateway Config](docs/images/opc-device-connections.png)
+![The device under Connections → Devices → Connections](docs/images/opc-device-connections.png)
 
 ## Formats
 

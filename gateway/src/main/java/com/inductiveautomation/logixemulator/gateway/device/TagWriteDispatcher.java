@@ -164,6 +164,12 @@ public final class TagWriteDispatcher {
 
     /** A STRING tag carries .LEN and .DATA[0..n-1]; the text must fit the .DATA array. Not a STRING: no limit. */
     private void checkStringFits(String tagPath, String text) {
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) > 0xFF) {
+                throw new IllegalArgumentException(String.format("A STRING holds characters up to U+00FF; '%s' (U+%04X, position %d) is not one. "
+                    + "Use Latin-1 text.", text.charAt(i), (int) text.charAt(i), i + 1));
+            }
+        }
         int capacity = 0;
         while (nodeManagerSupplier.get().get(context.nodeId(tagPath + ".DATA[" + capacity + "]")) instanceof UaVariableNode) {
             capacity++;

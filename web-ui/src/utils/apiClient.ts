@@ -54,7 +54,10 @@ export async function failureOf(res: Response): Promise<ApiError> {
     )
   }
   if (res.status === 429) {
-    return new ApiError('Too many requests from your account. Wait a few minutes, then try again.', 429)
+    // the gateway's own sentence names the limit and when to retry; fall back to Retry-After as minutes
+    const secs = Number(res.headers.get('Retry-After'))
+    const wait = secs > 0 ? `${Math.max(1, Math.ceil(secs / 60))} minute(s)` : 'a few minutes'
+    return new ApiError(detail || `Too many requests from your account. Try again in ${wait}.`, 429)
   }
   if (detail) return new ApiError(detail, res.status)
   return new ApiError(

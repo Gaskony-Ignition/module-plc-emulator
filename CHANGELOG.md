@@ -35,7 +35,7 @@ L5K export over OPC UA with simulated values; it runs no PLC logic) and frozen. 
   `skippedReadOnly`, as the by-scope route already did.
 - **Writing text to a numeric tag stored the text** and changed the node's data type for every client. A write over REST is now
   checked against the node's own type (the `dataType` in the request is ignored) and an OPC UA client's write against the same rule;
-  anything that does not fit is refused (`400`, or `Bad_TypeMismatch`) naming the type's range. **NaN and infinity are refused on
+  anything that does not fit is refused: over REST with a `400` that names the type's range, from an OPC UA client with `Bad_TypeMismatch` and a short reason. **NaN and infinity are refused on
   REAL and LREAL by choice**, not because a real controller would.
 - **The Devices page named the wrong file.** It showed the file name the device was created with, not the file in use.
 - **The Tag Browser showed the values from the export until Live was switched on,** and again after a write. It now reads
@@ -63,12 +63,16 @@ L5K export over OPC UA with simulated values; it runs no PLC logic) and frozen. 
 - **The Tag Browser listed an array as `DINT` and a write to it said "Tag not found".** The type now reads `DINT[4]` and the write says to write an element.
 - **Most read routes had no rate limit** and the 429 text spoke of uploads. All signed-in reads share the per-user read budget and every 429 says which limit and when to retry.
 - **An upload file name with a path (`../x`) answered 500**; it is 400 naming the rule. An upload too large to read while streaming is 413, not 500. The size cap counts bytes, not characters.
+- **A BOOL written `:= 1` in the export was served FALSE** (the value 1 was read as text), at load and on hot reload. 0 and 1, true and false are all accepted now.
+- **Writing a BOOL array, a 2-D array row or `Arr_BOOL[3]` answered 404.** The array is recognised from the parsed tag, the message names a real element (`[0,0]`, `[0].0`) and says where to write one, and `Tag[3]` (the Logix address of bit 3) now writes that bit.
+- **The Tag Browser could not write a STRING** (a folder of `.LEN` and `.DATA`). A STRING is one row typed STRING with a Write button; member arrays read `SINT[82]`. Text with a character above U+00FF is refused for a STRING write.
+- **A SINT initial value outside -128..127 wrapped silently;** it is refused and the tag takes its default. A 429 on the page now shows the gateway's sentence.
 - `./gradlew build` now runs the web UI's Vitest suite; react and react-dom are pinned to 18.3.1.
 
 ### Added
 - `test/real`: a suite that runs the module on a throwaway Ignition 8.3.10 gateway in Docker and drives it: every REST route, the
   gateway's device pages and the module's page in Chromium, and a real OPC UA client against the gateway's own OPC UA server
-  (browse, read, write, subscribe, hot reload). One command: `cd test/real && npm install && npx playwright install chromium && npm test` (also needs Java 17 and a built module: `./gradlew build`). `docs/TESTING.md` is the
+  (browse, read, write, subscribe, hot reload). To run it: `cd test/real && npm install && npx playwright install chromium && npm test` (also needs Java 17 and a built module: `./gradlew build`). `docs/TESTING.md` is the
   action inventory.
 
 ## [11.1.9] - 2026-12-11

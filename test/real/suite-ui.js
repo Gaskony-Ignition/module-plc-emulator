@@ -114,7 +114,14 @@ module.exports = async function ui(C) {
 
   // ── Devices ────────────────────────────────────────────────────────────────────────────────────────────
   const dmSelect = () => pg.locator('#dm-device-select');
-  const pickDevice = async (n) => { await goto('Devices'); await dmSelect().selectOption(n); await view.getByText('Current File').waitFor(); };
+  const pickDevice = async (n) => {
+    await goto('Devices');
+    await dmSelect().selectOption(n);
+    // the panel still shows the previous device until this one's status has loaded: wait for its name, and for the loading text to go
+    await view.locator('.dm-device-info').filter({ hasText: new RegExp(`Device\\s*${n}\\b`) }).waitFor();
+    await view.getByText('Loading device info').waitFor({ state: 'detached' });
+    await view.getByText('Current File').waitFor();
+  };
 
   await check('Devices: refresh and select a device show its status, parser, simulation and file', async () => {
     await goto('Devices');
@@ -349,6 +356,27 @@ module.exports = async function ui(C) {
     await until(async () => (await rowOf('Sim_Ramp').locator('.tbv-sim-badge').count()) === 0, 10000);
     const after = (await K.get(admin, '/device/UiDev/tags/simulated')).json.count;
     return pass(listed.length === 1 && listed[0] === 'Controller:Global/Sim_Ramp' && new Set(seen).size >= 3 && after === 0, JSON.stringify({ listed, seen: seen.slice(0, 6), after }));
+  });
+
+  await check('Tags: a STRING is one row with a Write button; writing text from the page sets the String, .LEN and .DATA[] a real client reads', async () => {
+    await K.createDevice(admin, 'StrDev', { content: K.fix('types.l5k'), fname: 'str.l5k' });
+    await until(async () => (await K.statusOf(admin, 'StrDev')).status === 'Running', 30000);
+    await goto('Dashboard');
+    await pickTagDevice('StrDev');
+    await view.getByTitle('Flat view').click();
+    await pg.getByLabel('Search tags').fill('T_STR');
+    await rowOf('T_STR').waitFor();
+    const type = await rowOf('T_STR').locator('.tbv-type').innerText();
+    const rows = await view.locator('.tbv-tree-body .tbv-name-text').allInnerTexts();
+    await rowOf('T_STR').getByTitle('Write value').click();
+    const dlg = pg.getByRole('dialog');
+    await dlg.locator('#tbv-write-value').fill('hi there');
+    await dlg.getByRole('button', { name: 'Write', exact: true }).click();
+    await dlg.waitFor({ state: 'detached', timeout: 10000 });
+    const r = await K.opc(C, async (o) => ({ s: await o.read(K.node('StrDev', 'T_STR')), len: await o.read(K.node('StrDev', 'T_STR.LEN')), d0: await o.read(K.node('StrDev', 'T_STR.DATA[0]')) }));
+    await pg.getByLabel('Search tags').fill('');
+    await K.dropDevice(admin, 'StrDev');
+    return pass(type === 'STRING' && rows.length === 1 && r.s.value === 'hi there' && r.len.value === 8 && r.d0.value === 104, JSON.stringify({ type, rows, r }));
   });
 
   await check('Tags: Copy path puts the tag path on the clipboard', async () => {

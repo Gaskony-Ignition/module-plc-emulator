@@ -21,6 +21,8 @@ CONTROLLER TypesCtl (ProcessorType := "1756-L83E")
 		Arr_BOOL : BOOL[32] (RADIX := Decimal);
 		Arr_DINT : DINT[4] (RADIX := Decimal) := [1,2,3,4];
 		Arr_REAL : REAL[3] (RADIX := Float);
+		Arr_2D : DINT[2,3] (RADIX := Decimal);
+		Msgs : STRING[2] (RADIX := ASCII);
 	END_TAG
 
 END_CONTROLLER

@@ -9,6 +9,7 @@ CONTROLLER PlantCtl (ProcessorType := "1756-L83E")
 		Batch_Count : DINT (RADIX := Decimal) := 7;
 		Setpoint : REAL (RADIX := Float) := 50.0;
 		Reloaded_Tag : DINT (RADIX := Decimal) := 42;
+		Flag_On : BOOL (RADIX := Decimal) := 1;
 		Sim_Ramp : DINT (RADIX := Decimal) := 0;
 		Sim_Sine : REAL (RADIX := Float) := 0.0;
 		RO_Count : DINT (RADIX := Decimal, ExternalAccess := Read Only) := 5;

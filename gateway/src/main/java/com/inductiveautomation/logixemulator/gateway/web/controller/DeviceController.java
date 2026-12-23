@@ -116,18 +116,36 @@ public class DeviceController {
                     contentLength / (1024 * 1024), maxMB));
         }
 
+        String fileContent;
         try {
-            String fileContent = GatewayAuthHelper.readRequestContent(ctx, maxSize);
-            if (fileContent.isEmpty()) {
-                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                return result.put("success", false).put("error", "The upload was empty. Choose a non-empty L5K, JSON or CSV file.");
-            }
+            fileContent = GatewayAuthHelper.readRequestContent(ctx, maxSize);
+        } catch (IllegalStateException e) {
+            resp.setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+            return result.put("success", false).put("error", "File too large: it is over this device's Max File Size (MB) limit. "
+                + "Upload a smaller file, or raise the limit in the device settings.");
+        } catch (Exception e) {
+            logger.error("Could not read the upload", e);
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return result.put("success", false).put("error", "The upload could not be read. Try again.");
+        }
+        if (fileContent.isEmpty()) {
+            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return result.put("success", false).put("error", "The upload was empty. Choose a non-empty L5K, JSON or CSV file.");
+        }
 
-            String filename = Optional.ofNullable(ctx.getRequest().getHeader("X-Filename"))
+        String filename;
+        try {
+            filename = Optional.ofNullable(ctx.getRequest().getHeader("X-Filename"))
                 .filter(s -> !s.isEmpty())
                 .map(PathSecurity::sanitizeFileName)
                 .orElse("uploaded_file.txt");
+        } catch (SecurityException | IllegalArgumentException e) {
+            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return result.put("success", false).put("error", "Invalid file name: it must not be empty, contain '..', '/', '\\' "
+                + "or a null character, or be longer than 255 characters. Rename the file and upload it again.");
+        }
 
+        try {
             FileValidator.ValidationResult validation = FileValidator.validateContent(fileContent, filename, maxMB);
             if (!validation.isValid()) {
                 resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -147,14 +165,6 @@ public class DeviceController {
                 .put("size", fileContent.length()).put("content", fileContent)
                 .put("message", "File uploaded - apply to device by specifying device parameter");
 
-        } catch (SecurityException | IllegalArgumentException e) {
-            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            return result.put("success", false).put("error", "Invalid file name: it must not be empty, contain '..', '/', '\\' "
-                + "or a null character, or be longer than 255 characters. Rename the file and upload it again.");
-        } catch (IllegalStateException e) {
-            resp.setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
-            return result.put("success", false).put("error", "File too large: it is over this device's Max File Size (MB) limit. "
-                + "Upload a smaller file, or raise the limit in the device settings.");
         } catch (Exception e) {
             logger.error("Error handling file upload", e);
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);

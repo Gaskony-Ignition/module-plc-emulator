@@ -690,10 +690,33 @@ public class AddressSpaceBuilder {
      * change so the coordinator does a full rebuild rather than writing a String into a typed
      * node).
      */
+    /** An export writes a BOOL as 0 or 1; JSON true/false and the text forms are accepted too. Anything else is refused. */
+    private static boolean asBoolean(JsonElement e) {
+        if (e.isJsonPrimitive() && e.getAsJsonPrimitive().isBoolean()) {
+            return e.getAsBoolean();
+        }
+        String t = e.getAsString().trim();
+        if (t.equalsIgnoreCase("true")) {
+            return true;
+        }
+        if (t.equalsIgnoreCase("false")) {
+            return false;
+        }
+        return new java.math.BigDecimal(t).signum() != 0; // NumberFormatException for anything that is not a number
+    }
+
+    /** A SINT literal outside -128..127 is refused (the caller falls back to the default), not wrapped. */
+    private static byte sint(int v) {
+        if (v < Byte.MIN_VALUE || v > Byte.MAX_VALUE) {
+            throw new NumberFormatException("SINT value " + v + " is outside -128..127");
+        }
+        return (byte) v;
+    }
+
     static Object coerceValueForType(JsonElement valueElement, String dataType) {
         return switch (dataType.toUpperCase()) {
-            case "BOOL", "BOOLEAN" -> valueElement.getAsBoolean();
-            case "INT1", "SINT", "BYTE" -> (byte) valueElement.getAsInt();
+            case "BOOL", "BOOLEAN" -> asBoolean(valueElement);
+            case "INT1", "SINT", "BYTE" -> sint(valueElement.getAsInt());
             case "INT2", "INT" -> (short) valueElement.getAsInt();
             case "USINT" -> Unsigned.ubyte(valueElement.getAsInt());
             case "UINT", "WORD" -> Unsigned.ushort(valueElement.getAsInt());

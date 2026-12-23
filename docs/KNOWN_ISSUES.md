@@ -25,15 +25,21 @@ writing 11.2.0; the rest are design records carried over from earlier versions.
 
 ## Behaviour to know about
 
-- **STRING tags:** the initial text in the export is not served (a STRING starts empty with `.LEN` 0). A write through the module
+- **STRING tags:** the initial text in the export is not served (a STRING starts empty with `.LEN` 0). A STRING is one row in the Tag Browser. A write through the module
   (the Tag Browser or REST) updates the String value, `.LEN` and `.DATA[]`, and refuses text longer than the STRING's `.DATA`
-  array (82 characters for a plain STRING). A write from an OPC UA client to the String node changes only that node; write
+  array (82 characters for a plain STRING) or containing a character above U+00FF. A write from an OPC UA client to the String node changes only that node; write
   `.LEN` and `.DATA[n]` too if a binding reads them. (*Checked.*)
-- **Arrays** show as one row typed `TYPE[n]` in the Tag Browser. Write an element by its own path (`Tag[2]`); writing the row is
-  refused and says so. An OPC UA client writes elements the same way. (*Checked.*)
+- **Arrays** show as one row typed `TYPE[n]` (or `TYPE[r,c]`) in the Tag Browser, which has no row for an element. Write an element
+  from an OPC UA client such as the gateway's OPC Quick Client, or by POSTing its path to the REST write route: `Tag[2]`,
+  `Tag[1,2]`, and for a BOOL array `Tag[3]` (the Logix address of bit 3) or `Tag[0].3` (word 0, bit 3). Writing the row is
+  refused and says so. (*Checked.*)
+- **Writing `.LEN` or `.DATA[n]` of a STRING changes only that node;** the String value is not rebuilt from them. Write the
+  String (through the module) and the other two follow. (*Checked.*)
+- **An OPC UA client's refused write relies on Milo's behaviour:** the module throws the `UaException` that makes the answer
+  `Bad_TypeMismatch` from inside a lambda that cannot declare it, and Milo's write path catches it by type. The real-gateway
+  check "An OPC UA client write of the wrong type..." fails if a Milo upgrade changes that. (*Checked.*)
 - **NaN and infinity are refused on writes to REAL and LREAL tags,** over REST and from an OPC UA client. That is a choice made for
   the emulator, not a claim about a real controller. (*Checked.*)
-
 - **A write from an OPC UA client to a simulated tag is overwritten at the next simulation
   tick.** A write made through the module (the Tag Browser's *Write*, or the REST route)
   becomes the new starting point for the pattern instead. Stop simulating a tag before
@@ -44,8 +50,6 @@ writing 11.2.0; the rest are design records carried over from earlier versions.
 - **Deleting a device's file removes the file and the tags, not its history on disk.** The
   File Versions list is empty afterwards, and the old copies stay in
   `data/logix-emulator/versions/<device>/` until someone deletes them. (*Checked.*)
-- **The Tag Browser shows an array as one row;** the OPC UA server has a node per element.
-  (*Checked.*)
 - **A hot reload updates only what changed when it can,** and rebuilds the whole tag tree when the structure changed (a tag added or removed), so a client subscribed to the device can see a short gap in updates then.
 - **A disabled device is not loaded at all.** Its tags leave the OPC UA server and it does not
   appear on the module's pages until it is enabled again. (*Checked.*)

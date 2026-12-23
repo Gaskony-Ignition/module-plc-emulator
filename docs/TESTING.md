@@ -23,9 +23,9 @@ npm test                            # about 10 minutes
 clicks through the commissioning page's *Trust Unsigned Module* step, signs in with a random admin
 password it never writes anywhere, runs the four phases and removes the container. The exit code is 1
 if any check failed. `ONLY=rest,opcua npm test` runs some phases (`rest`, `opcua`, `config`, `ui`);
-`KEEP_GATEWAY=1` leaves the gateway up afterwards on `localhost:8088` (OPC UA on 62541) for a look.
-Ports default to free ones; set `GATEWAY_PORT` and `OPCUA_PORT` to choose. Each run names its own container; set `GATEWAY_CONTAINER` to
-choose the name. For development only, `REUSE_GATEWAY_URL` and `REUSE_GATEWAY_PASSWORD` (and `REUSE_OPCUA_URL`) run the phases against a
+`KEEP_GATEWAY=1` leaves the gateway up afterwards and prints its container name and URL.
+The ports are random free ones unless `GATEWAY_PORT` and `OPCUA_PORT` are set. Each run names its own container; set `GATEWAY_CONTAINER` to
+choose the name. For development only, `REUSE_GATEWAY_URL`, `REUSE_GATEWAY_PASSWORD` and `GATEWAY_CONTAINER` (the container the gateway runs in, which the harness reads and writes files in), and `REUSE_OPCUA_URL`, run the phases against a
 gateway you already started with the module installed and the OPC UA server opened as `rig.js` does.
 
 The suite creates five extra Administrator users and one Operator user on the throwaway gateway: the

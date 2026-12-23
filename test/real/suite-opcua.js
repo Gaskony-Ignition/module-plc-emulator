@@ -94,7 +94,7 @@ module.exports = async function opcua(C) {
     const DT = { Boolean: 1, SByte: 2, Byte: 3, Int16: 4, UInt16: 5, Int32: 6, UInt32: 7, Int64: 8, UInt64: 9, Float: 10, Double: 11, String: 12 };
     const bad = out.filter(({ r, back }) => r.status !== 'Good' || DT[r.type] !== r.typeId || (back !== 'n/a' && back !== 'Good')).map(({ n, r, back }) => ({ n, type: r.type, typeId: r.typeId, back }));
     const v = Object.fromEntries(out.map(({ n, r }) => [n, r.value]));
-    return pass(bad.length === 0 && out.find((x) => x.n === 'T_SINT').r.type === 'SByte' && v.T_SINT === 5 && v.T_INT === 6 && v.T_DINT === 7 && v.T_REAL === 1.5 && v.T_SINT_NODEFAULT === 0,
+    return pass(bad.length === 0 && out.find((x) => x.n === 'T_SINT').r.type === 'SByte' && v.T_BOOL === true && v.T_SINT === 5 && v.T_INT === 6 && v.T_DINT === 7 && v.T_REAL === 1.5 && v.T_SINT_NODEFAULT === 0,
       JSON.stringify({ bad, v }));
   });
 
@@ -120,11 +120,20 @@ module.exports = async function opcua(C) {
   await check('An array is one row typed TYPE[n] in the tag tree; writing the row says to write an element, and an element write works', async () => {
     const flat = (await K.get(admin, `/device/${TYP}/tags?flat=true&limit=100&search=Arr_`)).json.tags;
     const types = Object.fromEntries(flat.map((t) => [t.name, t.data_type]));
+    const msgData = (await K.get(admin, `/device/${TYP}/tags?flat=true&limit=100&search=Msgs`)).json.tags.filter((t) => t.name === 'DATA').map((t) => t.data_type);
     const row = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Arr_DINT', value: '1' });
+    const rowBool = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Arr_BOOL', value: 'true' });
+    const row2d = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Arr_2D', value: '1' });
+    const logixBit = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Arr_BOOL[3]', value: 'true' }); // the Logix address of bit 3
+    const packedBit = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Arr_BOOL[0].4', value: 'true' });
+    const el2d = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Arr_2D[1,2]', value: '8' });
+    const bits = await K.opc(C, async (o) => [await o.read(K.node(TYP, 'Arr_BOOL[0].3')), await o.read(K.node(TYP, 'Arr_BOOL[0].4')), await o.read(K.node(TYP, 'Arr_2D[1,2]'))]);
     const el = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Arr_DINT[2]', value: '9' });
     const v = (await K.opc(C, (o) => o.read(K.node(TYP, 'Arr_DINT[2]')))).value;
-    return pass(types.Arr_BOOL === 'BOOL[32]' && types.Arr_DINT === 'DINT[4]' && types.Arr_REAL === 'REAL[3]' && row.status === 400 && /is an array\. Write one element by its own path/.test(row.json.error) && el.status === 200 && v === 9,
-      JSON.stringify({ types, row: row.json, el: el.status, v }));
+    return pass(types.Arr_BOOL === 'BOOL[32]' && types.Arr_DINT === 'DINT[4]' && types.Arr_REAL === 'REAL[3]' && types.Arr_2D === 'DINT[2,3]' && msgData.length === 2 && msgData.every((t) => t === 'SINT[82]')
+      && rowBool.status === 400 && /\[0\]\.0/.test(rowBool.json.error) && row2d.status === 400 && /\[0,0\]/.test(row2d.json.error) && /OPC UA Quick Client/.test(row2d.json.error)
+      && logixBit.status === 200 && packedBit.status === 200 && el2d.status === 200 && bits[0].value === true && bits[1].value === true && bits[2].value === 8 && row.status === 400 && /is an array\. Write one element by its own path/.test(row.json.error) && el.status === 200 && v === 9,
+      JSON.stringify({ types, row: row.json, rowBool: rowBool.json, row2d: row2d.json, logixBit, packedBit, el2d, bits, el: el.status, v }));
   });
 
   await K.dropDevice(admin, TYP);
@@ -177,8 +186,9 @@ module.exports = async function opcua(C) {
       return r[1] && !r[0] && r;
     }, 60000, 3000);
     const rl = await K.opc(C, (o) => o.read(K.node(SIM, 'Reloaded_Tag')));
+    const flag = await K.opc(C, (o) => o.read(K.node(SIM, 'Flag_On'))); // a BOOL := 1 arriving by hot reload is TRUE
     const status = await K.statusOf(admin, SIM);
-    return pass(before[0] && !before[1] && after && rl.value === 42 && status.status === 'Running', JSON.stringify({ before, after, rl, status: status.status }));
+    return pass(before[0] && !before[1] && after && rl.value === 42 && flag.value === true && flag.type === 'Boolean' && status.status === 'Running', JSON.stringify({ before, after, rl, status: status.status }));
   });
 
   await K.dropDevice(admin, SIM);

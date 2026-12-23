@@ -27,7 +27,7 @@ describe('apiClient', () => {
       '/system/stats': () => jsonResponse({ success: false, error: 'Rate limit exceeded' }, 429),
     })
     await expect(apiGet('/data/logixemulator/devices')).resolves.toEqual(devicesPayload)
-    await expect(apiGet('/data/logixemulator/system/stats')).rejects.toThrow(/Too many requests/)
+    await expect(apiGet('/data/logixemulator/system/stats')).rejects.toThrow('Rate limit exceeded')
   })
 
   it('keeps the gateway\'s own error text and says what to do for 401, 403 and unexplained failures', async () => {
@@ -46,5 +46,14 @@ describe('apiClient', () => {
   it('says the gateway could not be reached when the request itself fails', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
     await expect(apiGet('/data/logixemulator/devices')).rejects.toThrow(/Could not reach the gateway/)
+  })
+
+  it('on 429 shows the gateway\'s sentence, or Retry-After as minutes when it gave none', async () => {
+    mockGateway({
+      '/a': () => jsonResponse({ error: 'Rate limit exceeded: the user limit of 600 requests an hour for this kind of call was reached. Try again in 90 seconds.' }, 429),
+      '/b': () => new Response('{}', { status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': '130' } }),
+    })
+    await expect(apiGet('/data/logixemulator/a')).rejects.toThrow(/Try again in 90 seconds/)
+    await expect(apiGet('/data/logixemulator/b')).rejects.toThrow(/Try again in 3 minute\(s\)/)
   })
 })

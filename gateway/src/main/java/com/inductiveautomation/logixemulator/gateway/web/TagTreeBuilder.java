@@ -105,8 +105,12 @@ public class TagTreeBuilder {
         String dataType = tag.has("data_type") ? tag.get("data_type").getAsString() : "STRING";
         String tagPath = parentPath + "/" + tagName;
 
+        // A STRING is one tag to a person (write the text): one leaf typed STRING, not a folder of LEN and DATA.
+        boolean plainString = "STRING".equalsIgnoreCase(dataType) && tag.has("udt_members")
+            && !(tag.has("isArray") && tag.get("isArray").getAsBoolean());
+
         // Check if this is a UDT instance with members
-        if (tag.has("udt_members")) {
+        if (!plainString && tag.has("udt_members")) {
             var members = tag.getAsJsonArray("udt_members");
             if (members.size() > 0) {
                 stats.udtCount++;
@@ -125,7 +129,8 @@ public class TagTreeBuilder {
         }
 
         // An array is one row here (the OPC UA server has a node per element), so say so in its type: DINT[4]
-        if (tag.has("isArray") && tag.get("isArray").getAsBoolean() && tag.has("dimensions")) {
+        boolean memberArray = tag.has("dimensions") && !tag.get("dimensions").getAsString().isBlank();
+        if (memberArray) {
             dataType = dataType + "[" + String.join(",", tag.get("dimensions").getAsString().trim().split("[ ,]+")) + "]";
         }
 
@@ -133,6 +138,12 @@ public class TagTreeBuilder {
         addLeafNode(parentPath, tagName, dataType,
             tag.has("initial_value") ? tag.get("initial_value").toString() : "", tagPath);
         stats.totalTags++;
+    }
+
+    /** The type shown for the tag at {@code path} (for example {@code DINT[4]}), or null if there is no such tag. */
+    public String dataTypeOf(String path) {
+        JSONObject node = nodesByPath.get(path);
+        return node == null ? null : node.optString("data_type", null);
     }
 
     private void addFolderNode(String parentPath, String name, String dataType, boolean isUdt) throws JSONException {

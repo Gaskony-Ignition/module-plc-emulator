@@ -8,6 +8,7 @@ import com.inductiveautomation.logixemulator.gateway.device.TagWriteDispatcher;
 import com.inductiveautomation.logixemulator.gateway.web.DeviceFileManager;
 import com.inductiveautomation.logixemulator.gateway.web.GatewayAuthHelper;
 import com.inductiveautomation.logixemulator.gateway.web.RateLimiter;
+import com.inductiveautomation.logixemulator.gateway.web.TagTreeBuilder;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -98,6 +99,25 @@ public class SimulationController {
         return tagPath.replace("/", ".");
     }
 
+    private static final java.util.regex.Pattern ELEMENT = java.util.regex.Pattern.compile("^(.*)\\[(\\d+)\\]$");
+
+    /**
+     * Logix addresses bit n of a BOOL array as {@code Tag[n]}; the emulator's nodes are DWORD-packed
+     * ({@code Tag[word].bit}, ADDRESSING.md 3.8). Rewrites the first form to the second for a BOOL array.
+     */
+    private String logixBoolElementAsBit(LogixEmulatorDevice device, String tagPath) throws JSONException {
+        java.util.regex.Matcher m = ELEMENT.matcher(tagPath);
+        if (!m.matches() || device.getParsedData() == null) {
+            return tagPath;
+        }
+        String array = new TagTreeBuilder(device.getParsedData()).dataTypeOf(m.group(1));
+        if (array == null || !array.toUpperCase().startsWith("BOOL[")) {
+            return tagPath;
+        }
+        int n = Integer.parseInt(m.group(2));
+        return m.group(1) + "[" + (n / 32) + "]." + (n % 32);
+    }
+
     private JSONObject validateDeviceName(String deviceName, HttpServletResponse resp) throws JSONException {
         return DeviceConfigService.validateDeviceName(deviceName, resp);
     }
@@ -166,8 +186,8 @@ public class SimulationController {
                 return result.put("success", false).put("error", "value required");
             }
 
-            String opcuaPath = convertToNodeIdPath(tagPath);
             LogixEmulatorDevice device = deviceOpt.get();
+            String opcuaPath = convertToNodeIdPath(logixBoolElementAsBit(device, tagPath));
             TagWriteDispatcher.WriteResult writeResult;
             try {
                 // the text is converted against the tag's own data type; any dataType in the body is ignored
@@ -192,10 +212,18 @@ public class SimulationController {
                         .put("error", "Tag '" + tagPath + "' is read-only and cannot be written");
                 }
                 default -> {
-                    if (device.getAllTagValues().containsKey(opcuaPath + "[0]")) {
+                    String shown = device.getParsedData() == null ? null
+                        : new TagTreeBuilder(device.getParsedData()).dataTypeOf(tagPath);
+                    if (shown != null && shown.endsWith("]")) {
+                        String base = shown.substring(0, shown.indexOf('['));
+                        String dims = shown.substring(shown.indexOf('[') + 1, shown.length() - 1);
+                        String first = dims.contains(",") ? "[0,0]" : "[0]";
+                        String example = tagPath + first + ("BOOL".equalsIgnoreCase(base) ? ".0" : "");
                         resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                         return result.put("success", false)
-                            .put("error", "'" + tagPath + "' is an array. Write one element by its own path, such as '" + tagPath + "[0]'.");
+                            .put("error", "'" + tagPath + "' is an array (" + shown + "), listed as one row, and cannot be written as a whole. "
+                                + "Write one element, for example '" + example + "'. The page has no row for an element: use the gateway's "
+                                + "OPC UA Quick Client, or POST the element's path to this route.");
                     }
                     resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
                     return result.put("success", false)
