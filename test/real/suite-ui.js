@@ -269,7 +269,7 @@ module.exports = async function ui(C) {
     const treeBack = await view.locator('.tbv-folder', { hasText: 'Controller:Global' }).waitFor({ timeout: 5000 }).then(() => true, () => false);
     await view.getByTitle('Flat view').click();
     await rowOf('Level_PV').waitFor();
-    const all = await view.locator('.tbv-tree-body .tbv-name-text').count();
+    const all = await until(async () => { const n = await view.locator('.tbv-tree-body .tbv-name-text').count(); return n === 10 && n; }, 10000, 200);
     await pg.getByLabel('Search tags').fill('count');
     await rowOf('Batch_Count').waitFor();
     await until(async () => (await view.locator('.tbv-tree-body .tbv-name-text').count()) < all, 10000);
@@ -484,7 +484,7 @@ module.exports = async function ui(C) {
     await view.getByTitle('Flat view').click(); await rowOf('Level_PV').waitFor(); await look('Tags (flat)');
     await rowOf('Setpoint').getByTitle('Write value').click(); await pg.getByRole('dialog').waitFor(); await look('Tags: write dialog');
     await pg.keyboard.press('Escape');
-    await pickTagDevice('BigDev'); await view.locator('.tbv-folder', { hasText: 'Controller:Global' }).click(); await rowOf('Bulk_000').waitFor(); await look('Tags (big device, tree, expanded)');
+    await pickTagDevice('BigDev'); await view.getByTitle('Tree view').click(); await view.locator('.tbv-folder', { hasText: 'Controller:Global' }).click(); await rowOf('Bulk_000').waitFor(); await look('Tags (big device, tree, expanded)');
     await view.getByTitle('Flat view').click(); await rowOf('Bulk_000').waitFor(); await look('Tags (big device, flat)');
     await openSimDevice('UiDev'); await card('UiDev').getByRole('button', { name: 'Enable All' }).waitFor(); await look('Simulation (device open)');
     await card('UiDev').getByRole('button', { name: 'Start Programs' }).click(); await card('UiDev').getByText(/2 tags simulating/).waitFor(); await look('Simulation (two tags listed)');

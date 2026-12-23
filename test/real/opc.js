@@ -1,7 +1,7 @@
 // A real OPC UA client (node-opcua) against the gateway's own OPC UA server.
 const {
   OPCUAClient, MessageSecurityMode, SecurityPolicy, UserTokenType, AttributeIds, TimestampsToReturn,
-  ClientSubscription, ClientMonitoredItem, DataType, Variant, StatusCodes, BrowseDirection, NodeClassMask, ResultMask,
+  ClientSubscription, ClientMonitoredItem, DataType, Variant, VariantArrayType, StatusCodes, BrowseDirection, NodeClassMask, ResultMask,
 } = require('node-opcua-client');
 
 // Opens a session, runs fn(api), closes it. `api` has browse/read/write/monitor.
@@ -53,7 +53,7 @@ function makeApi(session) {
     },
     // Status name of a write of `value` as `type` (a DataType name such as 'Int32').
     async write(nodeId, value, type) {
-      const sc = await session.write({ nodeId, attributeId: AttributeIds.Value, value: { value: new Variant({ dataType: DataType[type], value }) } });
+      const sc = await session.write({ nodeId, attributeId: AttributeIds.Value, value: { value: new Variant({ dataType: DataType[type], value, ...(type === 'Int64' || type === 'UInt64' ? { arrayType: VariantArrayType.Scalar } : {}) }) } });
       return sc.name;
     },
     // Every value change the server pushes for nodeId during `ms`.
