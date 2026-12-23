@@ -594,10 +594,26 @@ public class AddressSpaceBuilder {
      * synchronised-write filter instead; with one canonical node per tag (C1) the plain
      * pass-through is both sufficient and safe.</p>
      */
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> void sneakyThrow(Throwable t) throws T {
+        throw (T) t;
+    }
+
     private void enableWrites(UaVariableNode variableNode) {
         variableNode.getFilterChain().addLast(
             AttributeFilters.setValue(
-                (ctx, value) -> ctx.setAttribute(AttributeId.Value, value)
+                (ctx, value) -> {
+                    try {
+                        WriteValueConverter.checkTyped(
+                            value.getValue() == null ? null : value.getValue().getValue(), variableNode.getDataType());
+                    } catch (IllegalArgumentException e) {
+                        // The filter signature cannot declare UaException, which is what makes the client's
+                        // write answer Bad_TypeMismatch, so it is thrown unchecked.
+                        AddressSpaceBuilder.<RuntimeException>sneakyThrow(new org.eclipse.milo.opcua.stack.core.UaException(
+                            org.eclipse.milo.opcua.stack.core.StatusCodes.Bad_TypeMismatch, e.getMessage()));
+                    }
+                    ctx.setAttribute(AttributeId.Value, value);
+                }
             )
         );
     }

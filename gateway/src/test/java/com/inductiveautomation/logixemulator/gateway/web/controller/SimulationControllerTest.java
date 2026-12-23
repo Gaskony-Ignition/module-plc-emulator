@@ -24,7 +24,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -126,80 +125,6 @@ class SimulationControllerTest {
     @DisplayName("convertToNodeIdPath() handles flat tag name (no slashes)")
     void testConvertToNodeIdPathFlat() {
         assertThat(controller.convertToNodeIdPath("MyTag")).isEqualTo("MyTag");
-    }
-
-    // -------------------------------------------------------------------------
-    // convertValue
-    // -------------------------------------------------------------------------
-
-    @Test
-    @DisplayName("convertValue() converts 'true' to Boolean.TRUE for BOOL type")
-    void testConvertValueBoolTrue() {
-        assertThat(controller.convertValue("true", "BOOL")).isEqualTo(Boolean.TRUE);
-    }
-
-    @Test
-    @DisplayName("convertValue() converts 'false' to Boolean.FALSE for BOOL type")
-    void testConvertValueBoolFalse() {
-        // Boolean.parseBoolean("false") = false, "false".equals("1") = false, equalsIgnoreCase("true") = false
-        assertThat(controller.convertValue("false", "BOOL")).isEqualTo(Boolean.FALSE);
-    }
-
-    @Test
-    @DisplayName("convertValue() converts '42' to Integer for DINT type")
-    void testConvertValueDint() {
-        assertThat(controller.convertValue("42", "DINT")).isEqualTo(42);
-    }
-
-    @Test
-    @DisplayName("convertValue() converts '3.14' to Float for REAL type")
-    void testConvertValueReal() {
-        Object result = controller.convertValue("3.14", "REAL");
-        assertThat(result).isInstanceOf(Float.class);
-        assertThat((Float) result).isCloseTo(3.14f, within(0.001f));
-    }
-
-    @Test
-    @DisplayName("convertValue() converts '100' to Long for LINT type")
-    void testConvertValueLint() {
-        assertThat(controller.convertValue("100", "LINT")).isEqualTo(100L);
-    }
-
-    @Test
-    @DisplayName("convertValue() refuses a type it cannot write, instead of storing text")
-    void testConvertValueUnknownType() {
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.convertValue("hello", "UNKNOWN"))
-            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("cannot be written from here");
-        assertThat(controller.convertValue("hello", "STRING")).isEqualTo("hello");
-    }
-
-    @Test
-    @DisplayName("convertValue() rejects text that is not a number for a numeric type, saying what to enter")
-    void testConvertValueParseFailure() {
-        // Writing "abc" into a DINT node used to store the string and change the node's type.
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.convertValue("abc", "DINT"))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("'abc' is not a valid DINT value")
-            .hasMessageContaining("Enter a number");
-    }
-
-    @Test
-    @DisplayName("convertValue() refuses text for BOOL and out-of-range numbers, and keeps each Logix type's OPC UA type")
-    void testConvertValueStrict() {
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.convertValue("abc", "BOOL"))
-            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("true, false, 1 or 0");
-        assertThat(controller.convertValue("1", "BOOL")).isEqualTo(Boolean.TRUE);
-        assertThat(controller.convertValue("FALSE", "BOOL")).isEqualTo(Boolean.FALSE);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.convertValue("300", "SINT"))
-            .isInstanceOf(IllegalArgumentException.class);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.convertValue("-1", "USINT"))
-            .isInstanceOf(IllegalArgumentException.class);
-        assertThat(controller.convertValue("7", "SINT")).isEqualTo((byte) 7);
-        assertThat(controller.convertValue("7", "INT")).isEqualTo((short) 7);
-        assertThat(controller.convertValue("200", "USINT")).isEqualTo(
-            org.eclipse.milo.opcua.stack.core.types.builtin.unsigned.Unsigned.ubyte(200));
-        assertThat(controller.convertValue("4000000000", "UDINT")).isEqualTo(
-            org.eclipse.milo.opcua.stack.core.types.builtin.unsigned.Unsigned.uint(4000000000L));
     }
 
     // -------------------------------------------------------------------------

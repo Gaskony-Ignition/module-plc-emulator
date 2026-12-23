@@ -62,6 +62,19 @@ module.exports = async function opcua(C) {
     JSON.stringify({ w, liveSetpoint: liveV['Controller:Global/TANK_301/LevelSetpoint'] }));
   });
 
+  await check('An OPC UA client write of the wrong type, NaN or Infinity is refused with Bad_TypeMismatch and the node keeps its value and type', async () => {
+    const r = await K.opc(C, async (o) => ({
+      text: await o.write(K.node(DEMO, 'TANK_301.AlarmWord'), 'text', 'String'),
+      float: await o.write(K.node(DEMO, 'TANK_301.AlarmWord'), 1.5, 'Float'),
+      nan: await o.write(K.node(DEMO, 'TANK_301.LevelSetpoint'), NaN, 'Float'),
+      inf: await o.write(K.node(DEMO, 'TANK_301.LevelSetpoint'), Infinity, 'Float'),
+      good: await o.write(K.node(DEMO, 'TANK_301.AlarmWord'), 12, 'Int32'),
+      alarm: await o.read(K.node(DEMO, 'TANK_301.AlarmWord')), level: await o.read(K.node(DEMO, 'TANK_301.LevelSetpoint')),
+    }));
+    return pass(r.text === 'BadTypeMismatch' && r.float === 'BadTypeMismatch' && r.nan === 'BadTypeMismatch' && r.inf === 'BadTypeMismatch' && r.good === 'Good'
+      && r.alarm.value === 12 && r.alarm.type === 'Int32' && r.level.type === 'Float' && Number.isFinite(r.level.value), JSON.stringify(r));
+  });
+
   // ── read-only access, simulation ticks and subscriptions ───────────────────────────────────────────────
   const SIM = 'OpcSim';
   await K.createDevice(admin, SIM, { content: K.fix('plant-a.l5k'), fname: 'opcsim.l5k', sim: true, simInterval: 500 });

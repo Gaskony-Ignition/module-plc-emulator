@@ -17,7 +17,8 @@ const REPO = path.resolve(__dirname, '..', '..');
 const IMAGE = process.env.IGNITION_IMAGE || 'inductiveautomation/ignition:8.3.10';
 const HOME = '/usr/local/bin/ignition';
 const MODULE_ID = 'com.inductiveautomation.opcua.drivers.logixemulator';
-const NAME = process.env.GATEWAY_CONTAINER || 'logix-emulator-e2e';
+// one container per run, so a second run (or a gateway someone left up) is never removed by this one
+const NAME = process.env.GATEWAY_CONTAINER || `logix-e2e-${require('node:crypto').randomBytes(4).toString('hex')}`;
 const net = require('node:net');
 // A free port unless one is asked for, so a run does not clash with a gateway already on 8088.
 const freePort = () => new Promise((resolve, reject) => {
@@ -106,6 +107,7 @@ async function withGateway(fn) {
     await until(url, (s) => s.details === 'COMMISSIONING', 'commissioning screen for the unsigned module');
     await commission(url);
     await until(url, (s) => s.state === 'RUNNING' && !s.details, 'RUNNING with the module');
+    if (process.env.KEEP_GATEWAY) console.log(`gateway kept: container ${NAME}, ${url}`);
     return await fn({ url, opcUrl: `opc.tcp://localhost:${OPC_PORT}`, password, exec });
   } finally {
     if (!process.env.KEEP_GATEWAY) sh('docker', ['rm', '-f', NAME], { allowFail: true });

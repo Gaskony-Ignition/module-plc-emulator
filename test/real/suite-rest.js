@@ -160,6 +160,23 @@ module.exports = async function rest(C) {
     JSON.stringify([ro.json, bad.json, missing.json, roV, sp]));
   });
 
+  await check('A REST write ignores the caller\'s dataType and is checked against the node: text, a lying type, NaN and Infinity are refused (400) and the node keeps its value and type', async () => {
+    const w = (tagPath, body) => K.post(admin, `/device/${DEV}/tag/write`, { tagPath: `Controller:Global/${tagPath}`, ...body });
+    const noType = await w('Batch_Count', { value: 'abc' });
+    const lying = await w('Batch_Count', { value: 'abc', dataType: 'STRING' });
+    const wrongKind = await w('Batch_Count', { value: '5.5', dataType: 'REAL' });
+    const nan = await w('Setpoint', { value: 'NaN', dataType: 'REAL' });
+    const inf = await w('Setpoint', { value: 'Infinity' });
+    const flag = await w('Pump_Run', { value: 'abc' });
+    const ok = await w('Batch_Count', { value: '9', dataType: 'STRING' }); // the node is a DINT: the claimed type is ignored, 9 fits
+    const [bc, sp, pr] = await K.opc(C, async (o) => [await o.read(K.node(DEV, 'Batch_Count')), await o.read(K.node(DEV, 'Setpoint')), await o.read(K.node(DEV, 'Pump_Run'))]);
+    await w('Batch_Count', { value: '7' });
+    return pass([noType, lying, wrongKind, nan, inf, flag].every((r) => r.status === 400 && r.json.success === false)
+      && /'abc' is not a valid DINT value/.test(noType.json.error) && /NaN and infinity are refused/.test(nan.json.error) && /refused/.test(inf.json.error)
+      && /true, false, 1 or 0/.test(flag.json.error) && ok.status === 200 && bc.value === 9 && bc.type === 'Int32' && sp.type === 'Float' && pr.type === 'Boolean' && pr.value === true, // true: set by the write check above, unchanged by the refused text
+    JSON.stringify({ statuses: [noType, lying, wrongKind, nan, inf, flag, ok].map((r) => r.status), bc, sp, pr }));
+  });
+
   await check('Simulate one tag: /tags/simulated lists it and its OPC UA value moves; toggling again stops it', async () => {
     const on = await K.post(admin, `/device/${DEV}/tag/simulate`, { tagPath: 'Controller:Global/Sim_Ramp', enabled: true, pattern: 'ramp' });
     const listed = (await K.get(admin, `/device/${DEV}/tags/simulated`)).json;

@@ -185,6 +185,7 @@ module.exports = async function ui(C) {
     await pickDevice('UiDev');
     // a second upload under the same name makes a newer file with an older one behind it
     const B2 = B + '\n(* second *)\n';
+    await sleep(1100); // snapshots are named to the second (known issue): keep the two uploads in different seconds
     await K.upload(admin, 'UiDev', 'plant-b.l5k', B2);
     await view.getByTitle('Refresh').click(); // Refresh re-reads the versions too
     await view.getByText(/\d+ \/ 5 kept/).waitFor();
@@ -453,6 +454,14 @@ module.exports = async function ui(C) {
       const y = /(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1;
       const x = /(auto|scroll)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1;
       if (y || x) out.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} scrolls ${y ? 'vertically' : 'sideways'} (${el.scrollHeight}x${el.scrollWidth} in ${el.clientHeight}x${el.clientWidth})`);
+    }
+    // content cut off by overflow:hidden has no scroll bar, so compare content size with box size on the main panels
+    const panels = '#main-content, .app-active-view, .dashboard-view, .dm-view, .tbv-view, .simulation-view, .dm-card, .tbv-card, .tbv-tree-card, .sim-device-card, .content-card, .sim-device-body, [role=dialog]';
+    for (const el of document.querySelectorAll(panels)) {
+      const cs = getComputedStyle(el);
+      const cutY = cs.overflowY === 'hidden' && el.scrollHeight > el.clientHeight + 1;
+      const cutX = cs.overflowX === 'hidden' && el.scrollWidth > el.clientWidth + 1;
+      if (cutY || cutX) out.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} cuts content off (${el.scrollHeight}x${el.scrollWidth} in ${el.clientHeight}x${el.clientWidth})`);
     }
     return out;
   });

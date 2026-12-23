@@ -59,6 +59,7 @@ class TagWriteDispatcherTest {
         nodeManagerSupplier = () -> nodeManager;
         simulationEngineSupplier = () -> simulationEngine;
         dispatcher = new TagWriteDispatcher(context, nodeManagerSupplier, simulationEngineSupplier);
+        lenient().when(variableNode.getDataType()).thenReturn(org.eclipse.milo.opcua.stack.core.NodeIds.Int32);
 
         // The dispatcher uses context.nodeId(path) internally — return a
         // lenient stub so each test doesn't have to wire it up.
@@ -354,5 +355,16 @@ class TagWriteDispatcherTest {
         lenient().when(n.getBrowseName()).thenReturn(new QualifiedName(2, identifier));
         when(n.getValue()).thenReturn(new DataValue(new Variant(value)));
         return n;
+    }
+
+    @Test
+    @DisplayName("writeTagValue() converts text against the node's own type and refuses what does not fit, leaving the node untouched")
+    void textIsConvertedAgainstTheNodeType() {
+        when(nodeManager.get(any(NodeId.class))).thenReturn(variableNode);
+        when(simulationEngine.isTagSimulated(anyString())).thenReturn(false);
+        assertThat(dispatcher.writeTagValue("MyTag", "12")).isEqualTo(WriteResult.SUCCESS);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> dispatcher.writeTagValue("MyTag", "abc"))
+            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("not a valid DINT");
+        org.mockito.Mockito.verify(variableNode, org.mockito.Mockito.times(1)).setValue(any(org.eclipse.milo.opcua.stack.core.types.builtin.DataValue.class));
     }
 }

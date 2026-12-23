@@ -15,7 +15,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import jakarta.servlet.http.HttpServletResponse;
-import org.eclipse.milo.opcua.stack.core.types.builtin.unsigned.Unsigned;
 import java.util.Optional;
 
 /**
@@ -93,69 +92,6 @@ public class SimulationController {
         return tagPath.replace("/", ".");
     }
 
-    /**
-     * Convert text to the Java type whose OPC UA data type matches the Logix type, so a write never changes
-     * a node's type under the clients that read it. Anything that cannot be converted is refused with a
-     * message saying what to enter; nothing falls back to storing the raw text.
-     */
-    Object convertValue(String value, String dataType) {
-        String type = dataType.toUpperCase();
-        String text = value.trim();
-        try {
-            switch (type) {
-                case "BOOL", "BOOLEAN" -> {
-                    if (text.equalsIgnoreCase("true") || text.equals("1")) {
-                        return Boolean.TRUE;
-                    }
-                    if (text.equalsIgnoreCase("false") || text.equals("0")) {
-                        return Boolean.FALSE;
-                    }
-                    throw new IllegalArgumentException("'" + value + "' is not a valid BOOL value. Enter true, false, 1 or 0.");
-                }
-                case "SINT" -> {
-                    return Byte.parseByte(text);
-                }
-                case "INT" -> {
-                    return Short.parseShort(text);
-                }
-                case "DINT" -> {
-                    return Integer.parseInt(text);
-                }
-                case "LINT" -> {
-                    return Long.parseLong(text);
-                }
-                case "USINT" -> {
-                    return Unsigned.ubyte(text);
-                }
-                case "UINT" -> {
-                    return Unsigned.ushort(text);
-                }
-                case "UDINT" -> {
-                    return Unsigned.uint(text);
-                }
-                case "ULINT" -> {
-                    return Unsigned.ulong(text);
-                }
-                case "REAL", "FLOAT" -> {
-                    return Float.parseFloat(text);
-                }
-                case "LREAL", "DOUBLE" -> {
-                    return Double.parseDouble(text);
-                }
-                case "STRING" -> {
-                    return value;
-                }
-                default -> throw new IllegalArgumentException("A " + type + " tag cannot be written from here. "
-                    + "Write one of its members (a single BOOL, number or STRING) instead.");
-            }
-        } catch (NumberFormatException e) {
-            // Writing the raw text into a numeric node would change the node's type under every
-            // client that reads it, so refuse and let the caller correct the value.
-            throw new IllegalArgumentException("'" + value + "' is not a valid " + type
-                + " value. Enter a number in the range of " + type + " (for example 42 for DINT or 12.5 for REAL).", e);
-        }
-    }
-
     private JSONObject validateDeviceName(String deviceName, HttpServletResponse resp) throws JSONException {
         return DeviceConfigService.validateDeviceName(deviceName, resp);
     }
@@ -215,7 +151,6 @@ public class SimulationController {
 
             String tagPath = requestJson.optString("tagPath", null);
             String valueStr = requestJson.optString("value", null);
-            String dataType = requestJson.optString("dataType", "STRING");
 
             if (tagPath == null || tagPath.trim().isEmpty()) {
                 resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -228,16 +163,15 @@ public class SimulationController {
             }
 
             String opcuaPath = convertToNodeIdPath(tagPath);
-            Object typedValue;
+            LogixEmulatorDevice device = deviceOpt.get();
+            TagWriteDispatcher.WriteResult writeResult;
             try {
-                typedValue = convertValue(valueStr, dataType);
+                // the text is converted against the tag's own data type; any dataType in the body is ignored
+                writeResult = device.writeTagValue(opcuaPath, valueStr);
             } catch (IllegalArgumentException badValue) {
                 resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 return result.put("success", false).put("error", badValue.getMessage());
             }
-
-            LogixEmulatorDevice device = deviceOpt.get();
-            TagWriteDispatcher.WriteResult writeResult = device.writeTagValue(opcuaPath, typedValue);
 
             switch (writeResult) {
                 case SUCCESS -> {

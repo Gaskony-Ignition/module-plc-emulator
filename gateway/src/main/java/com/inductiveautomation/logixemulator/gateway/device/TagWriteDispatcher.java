@@ -125,6 +125,14 @@ public final class TagWriteDispatcher {
                     return WriteResult.READ_ONLY;
                 }
 
+                // The node's own data type decides what is accepted; a caller's idea of the type is never used.
+                Object typed = value instanceof String text
+                    ? WriteValueConverter.fromText(text, varNode.getDataType())
+                    : value;
+                if (!(value instanceof String)) {
+                    WriteValueConverter.checkTyped(typed, varNode.getDataType());
+                }
+                value = typed;
                 Variant variant = new Variant(value);
                 DataValue dataValue = new DataValue(variant);
                 varNode.setValue(dataValue);
@@ -140,6 +148,8 @@ public final class TagWriteDispatcher {
                 }
                 return WriteResult.SUCCESS;
             }
+        } catch (IllegalArgumentException e) {
+            throw e; // a value that does not fit the tag: the caller says why
         } catch (Exception e) {
             logger.error("Could not write tag value for path: {}", tagPath, e);
         }
