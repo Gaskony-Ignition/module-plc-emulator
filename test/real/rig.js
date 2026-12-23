@@ -14,7 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const REPO = path.resolve(__dirname, '..', '..');
-const IMAGE = process.env.IGNITION_IMAGE || 'inductiveautomation/ignition:8.3.10';
+const IMAGE = process.env.IGNITION_IMAGE || 'inductiveautomation/ignition:8.3.10'; // also runs on inductiveautomation/ignition:2027.2.0-beta4
 const HOME = '/usr/local/bin/ignition';
 const MODULE_ID = 'com.inductiveautomation.opcua.drivers.logixemulator';
 // one container per run, so a second run (or a gateway someone left up) is never removed by this one
@@ -70,6 +70,31 @@ async function commission(url) {
   } finally { await b.close(); }
 }
 
+// Asks the gateway itself (its Modules page, signed in as admin) what state the module is in, and refuses to go on
+// unless it is Running. 8.3 lists it under /web/config/system.modules and 2027 under /app/platform/system/modules.
+async function reportModule(url, password) {
+  const L = require('./lib');
+  const s = await L.session(url, 'admin', password);
+  try {
+    const ver = (await (await s.ctx.request.get(`${url}/StatusPing`)).json());
+    let row = '';
+    for (const path of ['/app/platform/system/modules', '/web/config/system.modules']) {
+      const r = await s.ctx.request.get(url + path, { failOnStatusCode: false });
+      if (r.status() >= 400) continue;
+      await s.pg.goto(url + path, { waitUntil: 'networkidle' });
+      await s.pg.getByText('Logix PLC Emulator').first().waitFor({ timeout: 30000 }).catch(() => {});
+      // read as page text: 2027 lays the list out in cards, 8.3 in a table
+      const text = (await s.pg.locator('body').innerText()).replace(/\s+/g, ' ');
+      const i = text.indexOf('Logix PLC Emulator');
+      row = i < 0 ? '' : text.slice(i, i + 90);
+      if (row) break;
+    }
+    const health = await s.ctx.request.get(`${url}/data/logixemulator/health`, { failOnStatusCode: false });
+    console.log(`module state on ${IMAGE}: "${row}" ; /health ${health.status()} ${(await health.text()).replace(/\s+/g, '')} ; StatusPing ${JSON.stringify(ver)}`);
+    if (!/(running|active)/i.test(row)) throw new Error(`module is not Running/Active on ${IMAGE}: "${row}"`);
+  } finally { await s.ctx.close(); }
+}
+
 // Brings a gateway up with the module installed, runs fn({url, opcUrl, password, exec}), removes it.
 // KEEP_GATEWAY=1 leaves it running afterwards (development only).
 async function withGateway(fn) {
@@ -107,6 +132,7 @@ async function withGateway(fn) {
     await until(url, (s) => s.details === 'COMMISSIONING', 'commissioning screen for the unsigned module');
     await commission(url);
     await until(url, (s) => s.state === 'RUNNING' && !s.details, 'RUNNING with the module');
+    await reportModule(url, password);
     if (process.env.KEEP_GATEWAY) console.log(`gateway kept: container ${NAME}, ${url}`);
     return await fn({ url, opcUrl: `opc.tcp://localhost:${OPC_PORT}`, password, exec });
   } finally {

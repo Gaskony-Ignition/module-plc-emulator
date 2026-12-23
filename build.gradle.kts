@@ -91,6 +91,26 @@ subprojects {
     }
 }
 
+// ── One .modl for Ignition 8.3 and 2027 ───────────────────────────────────────
+// The platform refuses a module whose requiredIgnitionVersion is a different major, so an 8.3.0 build
+// cannot load on 2027. The modl plugin only accepts numeric versions, so the generated module.xml is
+// rewritten to `dev` (the value that passes the gate on both) after the plugin writes it.
+// Override with -PrequiredIgnitionVersion=8.3.0 to build the old, 8.3-only gate.
+tasks.named("writeModuleXml") {
+    doLast {
+        val req = (findProperty("requiredIgnitionVersion") as? String) ?: "dev"
+        if (req != "8.3.0") {
+            val xml = layout.buildDirectory.dir("moduleContent").get().asFile.resolve("module.xml")
+            val text = xml.readText()
+            val patched = text.replace(
+                Regex("<requiredIgnitionVersion>[^<]*</requiredIgnitionVersion>"),
+                "<requiredIgnitionVersion>$req</requiredIgnitionVersion>")
+            check(patched != text || req == "8.3.0") { "module.xml has no requiredIgnitionVersion to patch" }
+            xml.writeText(patched)
+        }
+    }
+}
+
 // ── Version sync ──────────────────────────────────────────────────────────────
 tasks.register("syncVersion") {
     group = "versioning"

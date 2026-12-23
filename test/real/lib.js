@@ -16,10 +16,14 @@ async function session(gw, user, password, viewport, deviceScaleFactor = 1) {
   // a fresh gateway shows this dialog once; later sessions do not
   if (await no.waitFor({ timeout: 4000 }).then(() => true, (e) => { if (e.name !== 'TimeoutError') throw e; return false; })) await no.click();
   await pg.getByText('Log In').first().click();
-  const u = pg.locator('input').first(); await u.waitFor({ timeout: 30000 }); await u.fill(user); await u.press('Enter');
-  const p = pg.locator('input[type="password"]').first(); await p.waitFor({ timeout: 30000 }); await p.fill(password); await p.press('Enter');
+  // 8.3 shows one username box, then one password box. 2027 sends the visitor to its identity provider page, which has
+  // the same two steps but also carries hidden verification and new-password boxes, so ask for the named boxes.
+  const u = pg.locator('input[name="username"], input[type="text"]').first(); await u.waitFor({ state: 'visible', timeout: 30000 }); await u.fill(user); await u.press('Enter');
+  const p = pg.locator('input[name="password"], input[type="password"]').first(); await p.waitFor({ state: 'visible', timeout: 30000 }); await p.fill(password); await p.press('Enter');
+  // signed in when the session endpoint stops answering 401 (8.3 stays on /web, 2027 lands on /app)
+  const ok = await until(async () => (await ctx.request.get(gw + '/data/app/session', { failOnStatusCode: false })).status() === 200, 30000, 500);
+  if (!ok) throw new Error(`sign-in as ${user} did not produce a session`);
   await pg.waitForLoadState('networkidle', { timeout: 30000 });
-  await pg.getByText('Log In').first().waitFor({ state: 'detached', timeout: 15000 });
   return { ctx, pg, user, gw };
 }
 
