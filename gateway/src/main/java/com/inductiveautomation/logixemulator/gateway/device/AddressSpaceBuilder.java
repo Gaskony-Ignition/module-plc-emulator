@@ -297,7 +297,13 @@ public class AddressSpaceBuilder {
             String elemId = policy.arrayElement(baseId, indices);
             String bracketIndex = bracket(indices);
             String elemName = tagName + bracketIndex;
-            if (isUdt) {
+            if (isUdt && isBaseStringType(dataType)) {
+                // each STRING of an array is, like a lone STRING, a String value with .LEN/.DATA components,
+                // so it can be read and written as text
+                UaVariableNode stringVar = createLeafVariable(elemId, elemName, dataType, arrayElementSource(tag, dataType, bracketIndex), context);
+                parentFolder.addOrganizes(stringVar);
+                addMembers(tag.getAsJsonArray("udt_members"), stringVar::addComponent, elemId, context);
+            } else if (isUdt) {
                 UaObjectNode elemObject = context.createObjectNode(elemId, elemName);
                 nodeAdder.accept(elemObject);
                 parentFolder.addComponent(elemObject);

@@ -107,7 +107,38 @@ public class TagTreeBuilder {
 
         // A STRING is one tag to a person (write the text): one leaf typed STRING, not a folder of LEN and DATA.
         boolean plainString = "STRING".equalsIgnoreCase(dataType) && tag.has("udt_members")
-            && !(tag.has("isArray") && tag.get("isArray").getAsBoolean());
+            && !(tag.has("isArray") && tag.get("isArray").getAsBoolean() && tag.has("dimensions"));
+
+        // An array of STRING: a folder typed STRING[n] with one STRING row per element (Tag[0], Tag[1], ...)
+        boolean stringArray = "STRING".equalsIgnoreCase(dataType) && tag.has("udt_members")
+            && tag.has("isArray") && tag.get("isArray").getAsBoolean() && tag.has("dimensions");
+        if (stringArray) {
+            String[] dims = tag.get("dimensions").getAsString().trim().split("[ ,]+");
+            addFolderNode(parentPath, tagName, "STRING[" + String.join(",", dims) + "]", false);
+            stats.folderCount++;
+            int[] n = new int[dims.length];
+            for (int i = 0; i < dims.length; i++) {
+                n[i] = Integer.parseInt(dims[i]);
+            }
+            int[] idx = new int[n.length];
+            while (true) {
+                StringBuilder sub = new StringBuilder("[");
+                for (int i = 0; i < idx.length; i++) {
+                    sub.append(i == 0 ? "" : ",").append(idx[i]);
+                }
+                sub.append(']');
+                addLeafNode(tagPath, tagName + sub, "STRING", "\"\"", parentPath + "/" + tagName + sub);
+                stats.totalTags++;
+                int d = idx.length - 1;
+                while (d >= 0 && ++idx[d] == n[d]) {
+                    idx[d--] = 0;
+                }
+                if (d < 0) {
+                    break;
+                }
+            }
+            return;
+        }
 
         // Check if this is a UDT instance with members
         if (!plainString && tag.has("udt_members")) {

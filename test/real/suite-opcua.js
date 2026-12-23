@@ -122,7 +122,10 @@ module.exports = async function opcua(C) {
   await check('An array is one row typed TYPE[n] in the tag tree; writing the row says to write an element, and an element write works', async () => {
     const flat = (await K.get(admin, `/device/${TYP}/tags?flat=true&limit=100&search=Arr_`)).json.tags;
     const types = Object.fromEntries(flat.map((t) => [t.name, t.data_type]));
-    const msgData = (await K.get(admin, `/device/${TYP}/tags?flat=true&limit=100&search=Msgs`)).json.tags.filter((t) => t.name === 'DATA').map((t) => t.data_type);
+    const msgRows = (await K.get(admin, `/device/${TYP}/tags?flat=true&limit=100&search=Msgs`)).json.tags.map((t) => `${t.path}:${t.data_type}`).sort();
+    const msgFolder = (await K.get(admin, `/device/${TYP}/tags/children?path=${encodeURIComponent('Controller:Global')}&offset=0&limit=100`)).json.tags.find((t) => t.name === 'Msgs');
+    const m1 = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Msgs[1]', value: 'abc' });
+    const ms = await K.opc(C, async (o) => ({ s0: await o.read(K.node(TYP, 'Msgs[0]')), s1: await o.read(K.node(TYP, 'Msgs[1]')), len1: await o.read(K.node(TYP, 'Msgs[1].LEN')), d1: await o.read(K.node(TYP, 'Msgs[1].DATA[0]')) }));
     const row = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Arr_DINT', value: '1' });
     const rowBool = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Arr_BOOL', value: 'true' });
     const row2d = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Arr_2D', value: '1' });
@@ -132,10 +135,11 @@ module.exports = async function opcua(C) {
     const bits = await K.opc(C, async (o) => [await o.read(K.node(TYP, 'Arr_BOOL[0].3')), await o.read(K.node(TYP, 'Arr_BOOL[0].4')), await o.read(K.node(TYP, 'Arr_2D[1,2]'))]);
     const el = await K.post(admin, `/device/${TYP}/tag/write`, { tagPath: 'Controller:Global/Arr_DINT[2]', value: '9' });
     const v = (await K.opc(C, (o) => o.read(K.node(TYP, 'Arr_DINT[2]')))).value;
-    return pass(types.Arr_BOOL === 'BOOL[32]' && types.Arr_DINT === 'DINT[4]' && types.Arr_REAL === 'REAL[3]' && types.Arr_2D === 'DINT[2,3]' && msgData.length === 1 && msgData.every((t) => t === 'SINT[82]')
+    return pass(types.Arr_BOOL === 'BOOL[32]' && types.Arr_DINT === 'DINT[4]' && types.Arr_REAL === 'REAL[3]' && types.Arr_2D === 'DINT[2,3]' && JSON.stringify(msgRows) === JSON.stringify(['Controller:Global/Msgs[0]:STRING', 'Controller:Global/Msgs[1]:STRING']) && msgFolder && msgFolder.data_type === 'STRING[2]'
+      && m1.status === 200 && ms.s1.value === 'abc' && ms.s0.value === '' && ms.len1.value === 3 && ms.d1.value === 97
       && rowBool.status === 400 && /\[0\]\.0/.test(rowBool.json.error) && row2d.status === 400 && /\[0,0\]/.test(row2d.json.error) && /OPC UA Quick Client/.test(row2d.json.error)
       && logixBit.status === 200 && packedBit.status === 200 && el2d.status === 200 && bits[0].value === true && bits[1].value === true && bits[2].value === 8 && row.status === 400 && /is an array \(DINT\[4\]\).*Write one element, for example 'Controller:Global\/Arr_DINT\[0\]'/.test(row.json.error) && el.status === 200 && v === 9,
-      JSON.stringify({ types, row: row.json, rowBool: rowBool.json, row2d: row2d.json, logixBit, packedBit, el2d, bits, el: el.status, v }));
+      JSON.stringify({ msgRows, msgFolder, m1: m1.status, ms, types, row: row.json, rowBool: rowBool.json, row2d: row2d.json, logixBit, packedBit, el2d, bits, el: el.status, v }));
   });
 
   await K.dropDevice(admin, TYP);
