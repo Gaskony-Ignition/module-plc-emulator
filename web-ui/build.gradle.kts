@@ -95,7 +95,12 @@ val vitest = tasks.register<Exec>("vitest") {
         listOf("npm", "test")
     }
     dependsOn(npmInstall)
-    onlyIf { isNpmAvailable() }
+    // never skipped quietly: a build without npm would otherwise report success without having run the UI tests
+    doFirst {
+        if (!isNpmAvailable()) {
+            throw GradleException("npm is not available, so the web UI tests (Vitest) cannot run. Install Node.js and npm.")
+        }
+    }
 }
 
 tasks.named("check") {

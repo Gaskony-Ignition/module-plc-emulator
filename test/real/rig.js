@@ -11,7 +11,7 @@
 // PLC_MODL=/absolute/path/LogixPLCEmulator-<version>.modl is the release run: it must name a SIGNED file (an unsigned one is refused;
 // everyday runs use build/*.unsigned.modl). The gateway then starts WITHOUT the unsigned flag. A signed module on 8.3.10 never shows the
 // commissioning page's Trust step, so the acceptance is recorded the way the gateway records it: the file goes in data/var/ignition/modl/
-// and data/modules.json gets an entry keyed by the module id with the SHA-1 of the leaf certificate (and the licence CRC32, if module.xml
+// and data/modules.json gets an entry keyed by the module id with the SHA-1 of the first certificate in certificates.p7b (and the licence CRC32, if module.xml
 // names a licence). This route has not been run against a real signed build here: see docs/TESTING.md.
 // Nothing here is written to the host by a container: there are no bind mounts, and files are
 // read out of the container with `docker exec cat`, never `docker cp` out of it (which can leave files owned by the container's user).
@@ -67,24 +67,34 @@ function zipEntries(file) {
 }
 const crc32 = (buf) => { let c, crc = 0xffffffff; for (const x of buf) { c = (crc ^ x) & 0xff; for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1; crc = (crc >>> 8) ^ c; } return (crc ^ 0xffffffff) >>> 0; };
 const openssl = (args, input) => { const r = spawnSync('openssl', args, { input, encoding: null }); if (r.error || r.status !== 0) throw new Error(`openssl ${args.join(' ')} failed: ${r.error || r.stderr}`); return r.stdout; };
-// SHA-1 (hex) of the DER of the first certificate in certificates.p7b, which may be a PEM or DER PKCS7 chain or a bare X.509.
-function leafFingerprint(p7b) {
-  let pem;
-  for (const args of [['pkcs7', '-print_certs'], ['pkcs7', '-inform', 'DER', '-print_certs']]) { try { pem = openssl(args, p7b); if (/BEGIN CERTIFICATE/.test(pem)) break; } catch (_) { pem = null; } }
-  if (!pem || !/BEGIN CERTIFICATE/.test(pem)) { try { pem = openssl(['x509', '-inform', 'DER'], p7b); } catch (_) { pem = null; } }
-  if (!pem) throw new Error('certificates.p7b is neither a PKCS7 chain nor an X.509 certificate that openssl can read');
-  const first = /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/.exec(pem.toString())[0];
-  const der = openssl(['x509', '-outform', 'DER'], first);
+// The first certificate's PEM block in some text, as its DER bytes.
+const firstPemCert = (text) => {
+  const m = /-----BEGIN CERTIFICATE-----([\s\S]*?)-----END CERTIFICATE-----/.exec(text);
+  return m ? Buffer.from(m[1].replace(/\s+/g, ''), 'base64') : null;
+};
+// SHA-1 (hex) of the DER of the FIRST certificate in certificates.p7b. Despite the name the file may be (in this order):
+// 1 text holding PEM CERTIFICATE blocks (what a signed build of this module has); 2 a PEM PKCS7 chain; 3 a DER PKCS7 chain; 4 one bare DER X.509.
+function firstCertFingerprint(p7b) {
+  const text = p7b.toString('latin1');
+  let der = null;
+  if (/-----BEGIN CERTIFICATE-----/.test(text)) der = firstPemCert(text);
+  else if (/-----BEGIN PKCS7-----/.test(text)) der = firstPemCert(openssl(['pkcs7', '-print_certs'], p7b).toString());
+  else {
+    try { der = firstPemCert(openssl(['pkcs7', '-inform', 'DER', '-print_certs'], p7b).toString()); } catch (_) { der = null; }
+    if (!der) { try { openssl(['x509', '-inform', 'DER', '-noout'], p7b); der = p7b; } catch (_) { der = null; } }
+  }
+  if (!der) throw new Error('certificates.p7b holds no certificate this harness can read (PEM certificates, a PKCS7 chain in PEM or DER, or a bare DER X.509)');
   return crypto.createHash('sha1').update(der).digest('hex');
 }
 // The release file to install: it must be signed. Returns what modules.json needs to accept it.
 function modlToInstall() {
   const file = process.env.PLC_MODL;
-  if (!file) return { file: findModl(), signed: false };
+  if (file === undefined) return { file: findModl(), signed: false };
+  if (file === '') throw new Error('PLC_MODL is set but empty: give the absolute path of the signed .modl, or unset it to test the unsigned build');
   if (!path.isAbsolute(file) || !fs.existsSync(file)) throw new Error(`PLC_MODL must be the absolute path of an existing .modl file, got ${file}`);
   const z = zipEntries(file);
   if (!z['certificates.p7b']) throw new Error(`PLC_MODL ${file} is not signed (no certificates.p7b). Unset PLC_MODL to test the unsigned build.`);
-  const entry = { onStartup: 'enabled', certFingerprint: leafFingerprint(z['certificates.p7b']()) };
+  const entry = { onStartup: 'enabled', certFingerprint: firstCertFingerprint(z['certificates.p7b']()) };
   const lic = z['module.xml'] && /<license>\s*([^<\s][^<]*?)\s*<\/license>/.exec(z['module.xml']().toString('utf8'));
   if (lic) { if (!z[lic[1]]) throw new Error(`module.xml names the licence ${lic[1]} but the file has no such entry`); entry.licenseAgreementHash = crc32(z[lic[1]]()); }
   return { file, signed: true, entry };
@@ -175,4 +185,4 @@ async function withGateway(fn) {
     if (!process.env.KEEP_GATEWAY) sh('docker', ['rm', '-f', NAME], { allowFail: true });
   }
 }
-module.exports = { _parse: { zipEntries, crc32, leafFingerprint, modlToInstall }, withGateway, commission, exec, docker, sh, until, status, REPO, NAME, HOME, MODULE_ID };
+module.exports = { _parse: { zipEntries, crc32, firstCertFingerprint, modlToInstall }, withGateway, commission, exec, docker, sh, until, status, REPO, NAME, HOME, MODULE_ID };

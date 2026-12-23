@@ -38,13 +38,13 @@ With `PLC_MODL` set, `rig.js` installs that file instead of `build/*.unsigned.mo
 `certificates.p7b`); an unsigned one is refused, so unset `PLC_MODL` to test the unsigned build. The gateway starts **without**
 `-Dignition.allowunsignedmodules=true`. A signed module on 8.3.10 never shows the commissioning page's Trust step, so the rig records the
 acceptance the way the gateway does: it puts the file in `data/var/ignition/modl/` and adds to `data/modules.json`, under the module id,
-`{"filename": …, "onStartup": "enabled", "certFingerprint": <SHA-1 of the leaf certificate in certificates.p7b>}`, plus
+`{"filename": …, "onStartup": "enabled", "certFingerprint": <SHA-1 of the first certificate in certificates.p7b>}`, plus
 `licenseAgreementHash` (CRC32 of the licence file) when `module.xml` names a `<license>`. It then waits for the gateway to be RUNNING,
 checks that no unsigned flag was passed, and checks the module answers `/data/logixemulator/health`.
-`openssl` must be on the PATH (it reads `certificates.p7b`, a PEM or DER PKCS7 chain or a bare X.509).
+`openssl` must be on the PATH (only for a PKCS7 chain or a bare DER certificate; `certificates.p7b` in a real signed build is concatenated PEM `CERTIFICATE` blocks, which are read without it).
 
 **Not proven:** there is no signing key here (and the brief for this repository says not to add one), so the signed route has never
-run against a real signed file. What was checked: the certificate and licence parsing, against a PEM chain, a DER chain and a bare DER certificate
+run against a real signed file. What was checked: the certificate and licence parsing, against a PEM bundle of certificates, a PEM PKCS7 chain, a DER PKCS7 chain and a bare DER certificate
 made with `openssl` (the fingerprint matched `openssl x509 -fingerprint -sha1`; the CRC32 matched its test vector), and the refusal of an unsigned file.
 Whether the gateway accepts the `modules.json` entry is for the first release run to show.
 
