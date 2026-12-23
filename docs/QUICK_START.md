@@ -1,7 +1,7 @@
 # Quick start
 
 From nothing to a tag you can read over OPC UA, in about five minutes. You need an
-Ignition 8.3 gateway, the module's `.modl`, and an L5K export from Studio 5000
+Ignition 8.3 or 2027 gateway, the module's `.modl` for that version (`-ignition2027` in the name for 2027), and an L5K export from Studio 5000
 (`File → Save As… → .L5K`). To try it without one, use `test/real/fixtures/demo-plant.l5k`.
 
 ## 1. Install the module

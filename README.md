@@ -1,10 +1,10 @@
 # Logix PLC Emulator
 
-An Ignition 8.3 module that reads a Rockwell Logix program export (an **L5K file**
+An Ignition 8.3 and 2027 module that reads a Rockwell Logix program export (an **L5K file**
 from Studio 5000) and serves its **tag structure over OPC UA**, with
 Logix-style addresses and **simulated values**.
 
-> **Not an Inductive Automation product, and not supported by Inductive Automation.** Independent work, largely built with AI tools and tested on one gateway version (8.3.10). Fork and review it before it goes near production. [NOTICE.md](NOTICE.md) says more.
+> **Not an Inductive Automation product, and not supported by Inductive Automation.** Independent work, largely built with AI tools and tested on two gateway versions (8.3.10 and 2027.2.0-beta4). Fork and review it before it goes near production. [NOTICE.md](NOTICE.md) says more.
 
 > **This module is finished.** The owner has narrowed it to what is described
 > here and frozen it: it gets security fixes and fixes for broken workflows, not new
@@ -38,7 +38,10 @@ The screenshots are of a synthetic demo plant (`test/real/fixtures/demo-plant.l5
 
 ## How to use it
 
-1. **Install.** Platform → System → Modules → *Install or Upgrade Module*, and pick the `.modl`.
+1. **Install.** Platform → System → Modules → *Install or Upgrade Module*, and pick the `.modl` for your
+   gateway: `LogixPLCEmulator-<version>.modl` is for Ignition 8.3, `LogixPLCEmulator-<version>-ignition2027.modl`
+   for Ignition 2027. Both are the same code. A gateway refuses the other version's file: the module shows
+   *Faulted* and the log says it "requires Ignition … and is not compatible".
    (An unsigned build also needs the gateway started with `-Dignition.allowunsignedmodules=true`
    and its certificate trusted on the commissioning page.)
 2. **Create a device.** Connections → Devices → Connections → *Create Device Connection* →
@@ -90,11 +93,13 @@ The page uses these, and they can be called by anything signed in to the gateway
 ## Building and testing
 
 ```bash
-./gradlew clean build          # unit tests + the .modl in build/ (unsigned unless you add signing, see docs/SIGNING.md)
+./gradlew clean build          # unit tests + the 8.3 .modl in build/ (unsigned unless you add signing, see docs/SIGNING.md)
+./gradlew build -Ptarget2027   # the 2027 .modl (LogixPLCEmulator-<version>-ignition2027.modl)
 cd test/real && npm install && npx playwright install chromium && npm test
 ```
 
-The second line starts a throwaway Ignition 8.3 gateway in Docker, installs the module and drives
+The last line starts a throwaway Ignition 8.3 gateway in Docker (a 2027 one with
+`IGNITION_IMAGE=inductiveautomation/ignition:2027.2.0-beta4`), installs that version's file and drives
 it: REST, the gateway's configuration pages, the module's page in a browser, and a real OPC UA client.
 It needs only Docker and Node. [docs/TESTING.md](docs/TESTING.md) lists every action and its test.
 
@@ -106,4 +111,4 @@ It needs only Docker and Node. [docs/TESTING.md](docs/TESTING.md) lists every ac
 
 ## Licence
 
-Apache License 2.0, see [LICENSE](LICENSE). Requires Ignition 8.3 and Java 17.
+Apache License 2.0, see [LICENSE](LICENSE). Requires Ignition 8.3 or Ignition 2027, one file for each; built with Java 17.

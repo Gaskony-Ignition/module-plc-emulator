@@ -5,6 +5,14 @@ All notable changes to the Logix PLC Emulator module will be documented in this 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Added
+- **A file for Ignition 2027.** Each release has two files from the same code: `LogixPLCEmulator-<version>.modl` is for
+  Ignition 8.3 (required version 8.3.0, unchanged) and `LogixPLCEmulator-<version>-ignition2027.modl` is for Ignition 2027
+  (required version 2027.2.0). `./gradlew build -Ptarget2027` builds the 2027 file. A gateway refuses the other version's
+  file. The real-gateway suite runs on Ignition 2027.2.0-beta4 with the 2027 file (`real2027` in `docs/TESTING.md`).
+  No version bump: the module's code is the same; only the file's required Ignition version differs.
+
 ## [11.2.0] - 2026-12-23
 This is the last planned release. The module is narrowed to what it does (it serves the tag structure of an
 L5K export over OPC UA with simulated values; it runs no PLC logic) and frozen. See `docs/PROJECT_CHARTER.md`.

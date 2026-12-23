@@ -20,6 +20,10 @@ web UI tests (Vitest), and writes the module to `build/`:
 | `LogixPLCEmulator-<version>.unsigned.modl` | always |
 | `LogixPLCEmulator-<version>.modl` | only when a signing keystore is configured ([SIGNING.md](SIGNING.md)) |
 
+That is the file for Ignition 8.3 (`requiredIgnitionVersion` 8.3.0). `./gradlew build -Ptarget2027` writes the file for
+Ignition 2027 from the same code and jars, `LogixPLCEmulator-<version>-ignition2027.unsigned.modl` (and `….modl` when signed),
+whose `module.xml` requires 2027.2.0. Each gateway refuses the other version's file. Build both for a release, one after the other.
+
 `./gradlew build` does not run the real-gateway suite; run it separately from `test/real`
 ([TESTING.md](TESTING.md)). The dependency scan is `./gradlew dependencyCheckAnalyze`.
 
