@@ -5,5 +5,41 @@
     "http://GATEWAY:8088/app/logix-connection-browser"
   ],
   "login": true,
-  "exceptions": []
+  "exceptions": [
+    {
+      "rule": "aria-valid-attr-value",
+      "match": "aria-controls=\"Logix PLC Emulator-panel-content\"",
+      "reason": "Ignition 8.3.10 gateway chrome, verified 24/12/2026 against the module's own page on a throwaway rig: the platform's side-navigation accordion header for this module's own menu category. The platform builds aria-controls from the category label, so a label with spaces points at an id that is not valid; the module only supplies the label text and nothing in web-ui/src renders it (the page content mounts in main, not in nav.main-nav). Matched on the exact attribute value, which only that header carries."
+    },
+    {
+      "rule": "aria-valid-attr-value",
+      "match": "aria-controls=\"Service Connectors-panel-content\"",
+      "reason": "Ignition 8.3.10 gateway chrome, verified 24/12/2026 against the module's own page on a throwaway rig: the platform's own 'Service Connectors' accordion header in the side navigation, same space-in-label fault as the one above; Ignition's category, not the module's. Matched on the exact attribute value."
+    },
+    {
+      "rule": "image-alt",
+      "match": "src=\"/res/sys/logos/IgnitionLogo.svg\"",
+      "reason": "Ignition 8.3.10 gateway chrome, verified 24/12/2026 against the module's own page on a throwaway rig: the Ignition logo in the platform's hidden 'unsupported browser' notice (div#unsupported-browser > .header > img) that the gateway shell ships on every page. The module renders no <img> (icons are inline SVG), and the match is the platform's own logo path, not the bare tag."
+    },
+    {
+      "rule": "label-content-name-mismatch",
+      "match": "app-header-user-menu-button",
+      "reason": "Ignition 8.3.10 gateway chrome, verified 24/12/2026 against the module's own page on a throwaway rig: the top header's signed-in user menu button (id app-header-user-menu-button). Platform-drawn; nothing in web-ui/src renders it and the module's page mounts below the header."
+    },
+    {
+      "rule": "no-focus-ring",
+      "within": "header",
+      "reason": "Ignition 8.3.10 gateway chrome, verified 24/12/2026 against the module's own page on a throwaway rig: the top <header> bar's search box, Help & Resources and admin buttons take focus with no outline. Platform-drawn; the module's page mounts in main below the header and never contains a <header>, so a module control without a ring is still reported."
+    },
+    {
+      "rule": "no-focus-ring",
+      "within": "nav.main-nav",
+      "reason": "Ignition 8.3.10 gateway chrome, verified 24/12/2026 against the module's own page on a throwaway rig: the side navigation's accordion headers (Logix PLC Emulator, Devices, Databases, Service Connectors, OPC) take focus with no outline. Platform-drawn, inside nav.main-nav. The module's own sidebar is nav.nav-sidebar inside its page content, not inside nav.main-nav, so its focus rings are still checked."
+    },
+    {
+      "rule": "no-focus-ring",
+      "within": "[data-component=\"web-ui.multi-banner\"]",
+      "reason": "Ignition 8.3.10 gateway chrome, verified 24/12/2026 against the module's own page on a throwaway rig: the 'Activate Ignition' button in the platform's trial banner above the page (web-ui.multi-banner), shown on an unlicensed rig. Platform-drawn; the module renders no banner."
+    }
+  ]
 }
