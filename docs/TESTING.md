@@ -54,10 +54,9 @@ unless all of this holds, so unset `PLC_MODL` to test the unsigned build:
 - the zip reads the same from its central directory and from its local headers: it ends with the end record (no comment), the
   central directory ends exactly there after the counted entries, local records follow one another from the first byte to the
   central directory, and each local header agrees with its central entry (name, flags, method, and sizes and CRC or data
-  descriptor). No name appears twice or ends in `/`, entries are stored or deflated, compressed data inflates and fills its stated size, each entry's content
-  matches its CRC, and
-  there are no zip64 markers (a local zip64 field that only repeats the header's sizes is read, as Gradle writes one in the
-  unsigned build). These zip rules apply to the unsigned build too.
+  descriptor). No name appears twice or ends in `/`, entries are stored or deflated, compressed data inflates and fills its
+  stated size, each entry's content matches its CRC, and there are no zip64 markers (a local zip64 field that only repeats the
+  header's sizes is read, as Gradle writes one in the unsigned build). These zip rules apply to the unsigned build too.
 
 With `PLC_MODL` set, `run.js` also refuses `REUSE_GATEWAY_URL` and `ONLY`; without it, an `ONLY` that names no suite is refused.
 `signature.test.js` and `run.test.js` check these refusals without a gateway (suite `signature`, see *Suites*). The gateway starts

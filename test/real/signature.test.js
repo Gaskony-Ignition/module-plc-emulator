@@ -205,7 +205,7 @@ const refusals = [
   ['stored content that does not match its CRC', () => two({ crc: 1 }), /content for a\.txt that does not match its CRC/],
   ['compressed content that does not match its CRC', () => two({ ...described, crc: 1 }), /content for a\.txt that does not match its CRC/],
   ['a truncated compressed stream', () => two({ deflated: squeezed.subarray(0, -2) }), /case\.modl has compressed data for a\.txt that cannot be inflated: /],
-  ['local zip64 field beside a data descriptor',() => two({ ...described, localExtra: zip64Field(size, squeezed.length) }), ZIP64],
+  ['local zip64 field beside a data descriptor', () => two({ ...described, localExtra: zip64Field(size, squeezed.length) }), ZIP64],
   ['a descriptor past the end of the file', () => patched(two(described), (b, { cd }) => b.writeUInt32LE(0x10000000, cd + 20)), DESCRIPTOR],
   ['descriptor signature', () => badDescriptor(0), DESCRIPTOR],
   ['descriptor CRC', () => badDescriptor(1), DESCRIPTOR],
