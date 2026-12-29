@@ -11,7 +11,7 @@ import SimulationView from "./components/SimulationView";
 import ErrorBoundary from "./components/ErrorBoundary";
 import "./App.scss";
 
-const MODULE_VERSION = "11.2.1";
+const MODULE_VERSION = "11.2.2";
 
 type ConnectionStatus = "connecting" | "connected" | "disconnected" | "auth_required";
 

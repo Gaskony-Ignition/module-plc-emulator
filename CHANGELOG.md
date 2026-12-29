@@ -5,7 +5,7 @@ All notable changes to the Logix PLC Emulator module will be documented in this 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [11.2.2] - 2026-12-29
 
 ### Changed
 - The release run of the real-gateway suite installs only a file signed by `gaskony-module`, of this checkout's version:
