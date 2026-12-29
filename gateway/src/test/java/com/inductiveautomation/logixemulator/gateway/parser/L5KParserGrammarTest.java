@@ -23,8 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * ({@code src/test/resources/test-files/l5k/synthetic-*.l5k}).
  *
  * <p>Each fixture isolates one construct family and its §4 defect(s); the assertions are the
- * §6.2 checklist rows. The env-gated real-file assertions (§6.1) live in
- * {@link L5KRealFileIntegrationTest}.
+ * §6.2 checklist rows. The whole-site assertions (§6.1) live in
+ * {@link L5KSiteShapeTest}.
  */
 @Tag("l5k")
 class L5KParserGrammarTest {

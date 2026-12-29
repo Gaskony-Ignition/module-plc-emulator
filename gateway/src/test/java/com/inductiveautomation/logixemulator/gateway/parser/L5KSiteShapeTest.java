@@ -5,9 +5,10 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -17,26 +18,24 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Real-file ground-truth assertions for the v10.1 {@link L5KParser} (L5K-GRAMMAR.md §6.1 /
- * §3.8), gated on the {@code PLC_EMU_PRIVATE_L5K_DIR} environment variable and skipped cleanly
- * when it is unset (CI-safe - the private site exports never enter the repo, and no private tag
- * NAME is hard-coded here; names are read live from the files).
+ * Instance counts and structural invariants for a whole-site export (L5K-GRAMMAR.md §6.1 / §3.8).
  *
- * <p>Run locally with:
- * <pre>PLC_EMU_PRIVATE_L5K_DIR=~/Downloads/plc-v10-artifacts/real-l5k ./gradlew :gateway:test \
- *     --tests "*.L5KRealFileIntegrationTest"</pre>
+ * <p>Both tests always run against {@link SiteShapedL5K}, an invented file of the same shape and size as the
+ * site export it stands for. When {@code PLC_EMU_PRIVATE_L5K_DIR} names a folder holding the private site
+ * exports, the same assertions also run against those, as an extra that nothing gates on; no private tag
+ * NAME is hard-coded here.
  *
  * <p>The acceptance oracle is the INSTANCE-level counts plus structural invariants; the
  * expanded-node totals are deliberately NOT asserted (policy-sensitive - §3.8's LOW-confidence
  * note).
  */
 @Tag("l5k")
-@EnabledIfEnvironmentVariable(named = "PLC_EMU_PRIVATE_L5K_DIR", matches = ".+")
-class L5KRealFileIntegrationTest {
+class L5KSiteShapeTest {
 
     private static final String FILE_A = "DemoWWTP-sample-b.L5K";
     private static final String FILE_C = "DemoPlant-PLC.L5K";
@@ -56,24 +55,35 @@ class L5KRealFileIntegrationTest {
         parser = new L5KParser();
     }
 
-    private JsonObject parseReal(String fileName) throws IOException {
-        Path dir = Path.of(System.getenv("PLC_EMU_PRIVATE_L5K_DIR")
-            .replaceFirst("^~", System.getProperty("user.home")));
-        Path file = dir.resolve(fileName);
+    static Stream<Named<String>> siteA() throws IOException {
+        return exports(SiteShapedL5K.fileA(), FILE_A);
+    }
+
+    static Stream<Named<String>> siteC() throws IOException {
+        return exports(SiteShapedL5K.fileC(), FILE_C);
+    }
+
+    private static Stream<Named<String>> exports(String generated, String privateName) throws IOException {
+        Named<String> invented = Named.of("generated site-shaped file", generated);
+        String setting = System.getenv("PLC_EMU_PRIVATE_L5K_DIR");
+        if (setting == null || setting.isBlank()) {
+            return Stream.of(invented);
+        }
+        Path file = Path.of(setting.replaceFirst("^~", System.getProperty("user.home"))).resolve(privateName);
         assertThat(file).as("private L5K file present: %s", file).exists();
-        String content = Files.readString(file);
-        return parser.parseContent(content, fileName);
+        return Stream.of(invented, Named.of("private " + privateName, Files.readString(file)));
     }
 
     // ---------------------------------------------------------------------------------------
     // File A - DemoWWTP (§6.1 File A rows 1-8)
     // ---------------------------------------------------------------------------------------
 
-    @Test
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("siteA")
     @DisplayName("File A: 1224 controller tags (572 aliases, 12 arrays -> 102 elements), 3 empty "
         + "programs, 27 UDTs, 137 AOIs, zero rung-token tags, structurally clean")
-    void fileAGroundTruth() throws IOException {
-        JsonObject result = parseReal(FILE_A);
+    void fileAGroundTruth(String content) {
+        JsonObject result = parser.parseContent(content, "siteA.L5K");
         assertThat(result).as("file A parses (no hard fail)").isNotNull();
 
         JsonObject summary = result.getAsJsonObject("parseSummary");
@@ -169,11 +179,12 @@ class L5KRealFileIntegrationTest {
     // File C - DemoPlant (§6.1 File C rows 1-7)
     // ---------------------------------------------------------------------------------------
 
-    @Test
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("siteC")
     @DisplayName("File C: 545 controller tags (0 aliases, 2 arrays-of-UDT 45+40), program tags "
         + "Drives 17 / LoadCells 5 / Valves 7, 11 UDTs, 13 AOIs, zero rung-token tags, clean")
-    void fileCGroundTruth() throws IOException {
-        JsonObject result = parseReal(FILE_C);
+    void fileCGroundTruth(String content) {
+        JsonObject result = parser.parseContent(content, "siteC.L5K");
         assertThat(result).as("file C parses (no hard fail)").isNotNull();
 
         JsonObject summary = result.getAsJsonObject("parseSummary");

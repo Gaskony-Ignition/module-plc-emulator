@@ -26,8 +26,9 @@ wins for parsing behaviour and the discrepancy is flagged.
   "L5K ADD_ON_INSTRUCTION_DEFINITION structure".
 
 > **The private files never enter the repo.** In-repo tests use synthetic fixtures
-> (§6.2). The real-file expectations (§6.1) are asserted only by the env-gated
-> integration test (`PLC_EMU_PRIVATE_L5K_DIR`).
+> (§6.2). The real-file expectations (§6.1) are asserted on every run against generated
+> files of the same shape, and also against the private files when
+> `PLC_EMU_PRIVATE_L5K_DIR` names their folder.
 
 ---
 
@@ -588,7 +589,10 @@ never read as an unqualified success.
 
 ## 6. Test-assertion checklist
 
-### 6.1 Real-file integration test (`PLC_EMU_PRIVATE_L5K_DIR`, skipped when unset)
+### 6.1 Whole-site test (`L5KSiteShapeTest`)
+
+It always runs against the invented files `SiteShapedL5K` generates with the counts of §3.8; the
+private files are an extra run when `PLC_EMU_PRIVATE_L5K_DIR` names their folder, and nothing gates on it.
 
 Assert the **exact instance counts** from §3.8 and the **structural invariants** below.
 Do NOT assert the expanded-node totals (policy-sensitive) or hard-code private tag names in
