@@ -8,6 +8,6 @@ CONTROLLER AliasFixture (ProcessorType := "1756-L83E")
 		Base : DINT (RADIX := Decimal) := 0;
 		Al OF Base (RADIX := Decimal);
 		AlBit OF Base.5 (RADIX := Decimal);
-		AlMod OF Rack:10:I.Ch07.Data (RADIX := Float, DataExchangeId := {6B69DD8D-B0EE-434B-8AB9-DB9CE9AFA5DF});
+		AlMod OF Rack:10:I.Ch07.Data (RADIX := Float, DataExchangeId := {00000000-1111-2222-3333-444444444444});
 	END_TAG
 END_CONTROLLER

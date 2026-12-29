@@ -45,7 +45,7 @@ final class SiteShapedL5K {
         }
         f.strings("Messages", 50);
         for (int i = 0; i < 572; i++) {
-            // a bit of a tag, an analog module channel, and a whole tag
+            // a bit of a tag, a channel of the analog input module Rack, and a whole tag
             String target = switch (i % 3) {
                 case 0 -> "Value_" + (i % 241) + "." + (i % 8) + " (RADIX := Decimal)";
                 case 1 -> "Rack:1:I.Ch" + (i % 16) + "Data (RADIX := Float)";
@@ -118,7 +118,7 @@ final class SiteShapedL5K {
         line(0, "");
         line(0, "CONTROLLER " + controller + " (ProcessorType := \"1756-L83E\",");
         line(3, "Description := \"wraps over two lines\")");
-        line(1, "MODULE Rack (Parent := \"Local\", CatalogNumber := \"1756-IB16\")");
+        line(1, "MODULE Rack (Parent := \"Local\", CatalogNumber := \"1756-IF16\")");
         line(2, "CONNECTION Standard (Rate := 20000)");
         line(2, "END_CONNECTION");
         line(1, "END_MODULE");
@@ -149,7 +149,7 @@ final class SiteShapedL5K {
         line(3, "EnableIn : BOOL (Usage := Input, Visible := No, ExternalAccess := Read Only);");
         line(3, "EnableOut : BOOL (Usage := Output, Visible := No, ExternalAccess := Read Only);");
         line(3, "Cmd : BOOL (Usage := Input, ExternalAccess := Read/Write);");
-        line(3, "Sts : BOOL (Usage := Output, ExternalAccess := Read Only);");
+        line(3, "Done : BOOL (Usage := Output, ExternalAccess := Read Only);");
         // a name that starts like a block terminator and is not one
         line(3, "END_OF_BATCH : BOOL (Usage := Input, ExternalAccess := Read/Write);");
         line(3, "Ref : DINT (Usage := InOut);");
@@ -176,8 +176,8 @@ final class SiteShapedL5K {
 
     /** Rungs have the shape of a tag declaration ({@code N: XIC(...);}), so only the block around them tells them apart. */
     private void ladder(String routine, int rungs) {
-        String[] rung = {"XIC(Cmd)OTE(Sts);", "XIO(Sts)TON(Delay,?,?);", "EQ(Ref,0)MOV(0,Ref);", "LBL(Again)COP(Ref,Ref,1);",
-            "XIC(Cmd)MSG(Request);", "OTL(Sts)MUL(Ref,2,Ref);"};
+        String[] rung = {"XIC(Cmd)OTE(Done);", "XIO(Done)TON(Delay,?,?);", "EQ(Ref,0)MOV(0,Ref);", "LBL(Again)COP(Ref,Ref,1);",
+            "XIC(Cmd)MSG(Request);", "OTL(Done)MUL(Ref,2,Ref);"};
         line(2, "ROUTINE " + routine);
         line(3, "RC: \"a comment that runs on");
         line(0, "TAG and keeps going\";");

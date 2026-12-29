@@ -35,8 +35,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>When {@code PLC_EMU_PRIVATE_L5K_DIR} names a folder holding the private site exports, the counts and
  * invariants also run against those, as an extra that nothing gates on. No name from them is written here: the
- * folder's {@code program-names.properties} supplies the three program names file C's counts are checked by
- * ({@code fbdAndBlocks}, {@code blocks}, {@code mixed}).
+ * folder's {@code private-run.properties} supplies the two file names ({@code fileA}, {@code fileC}) and the three
+ * program names file C's counts are checked by ({@code fbdAndBlocks}, {@code blocks}, {@code mixed}).
  *
  * <p>The acceptance oracle is the INSTANCE-level counts plus structural invariants; the
  * expanded-node totals are deliberately NOT asserted (policy-sensitive - §3.8's LOW-confidence
@@ -45,8 +45,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("l5k")
 class L5KSiteShapeTest {
 
-    private static final String FILE_A = "DemoWWTP-sample-b.L5K";
-    private static final String FILE_C = "DemoPlant-PLC.L5K";
+    /** In the private folder: the names that stay out of the repo. */
+    private static final String PRIVATE_SETTINGS = "private-run.properties";
 
     /** §5.1/§6.1(4) rung-token blacklist. MESSAGE is deliberately absent - it is a legitimate
      *  predefined type (see L5KParser.LADDER_MNEMONICS Javadoc). */
@@ -70,14 +70,14 @@ class L5KSiteShapeTest {
     }
 
     static Stream<Named<Export>> siteA() {
-        return exports(SiteShapedL5K::fileA, FILE_A);
+        return exports(SiteShapedL5K::fileA, "fileA");
     }
 
     static Stream<Named<Export>> siteC() {
-        return exports(SiteShapedL5K::fileC, FILE_C);
+        return exports(SiteShapedL5K::fileC, "fileC");
     }
 
-    private static Stream<Named<Export>> exports(Callable<String> generated, String privateName) {
+    private static Stream<Named<Export>> exports(Callable<String> generated, String fileKey) {
         Named<Export> invented = Named.of("generated site-shaped file", new Export(generated,
             () -> new ProgramNames(SiteShapedL5K.FBD_AND_BLOCKS, SiteShapedL5K.BLOCKS, SiteShapedL5K.MIXED)));
         String setting = System.getenv("PLC_EMU_PRIVATE_L5K_DIR");
@@ -85,9 +85,10 @@ class L5KSiteShapeTest {
             return Stream.of(invented);
         }
         Path dir = Path.of(setting.replaceFirst("^~", System.getProperty("user.home")));
-        return Stream.of(invented, Named.of("private " + privateName, new Export(
-            () -> Files.readString(present(dir.resolve(privateName))),
-            () -> privateProgramNames(dir.resolve("program-names.properties")))));
+        return Stream.of(invented, Named.of("private " + fileKey, new Export(
+            () -> Files.readString(present(dir.resolve(privateSetting(dir, fileKey)))),
+            () -> new ProgramNames(privateSetting(dir, "fbdAndBlocks"), privateSetting(dir, "blocks"),
+                privateSetting(dir, "mixed")))));
     }
 
     private static Path present(Path file) {
@@ -95,16 +96,19 @@ class L5KSiteShapeTest {
         return file;
     }
 
-    private static ProgramNames privateProgramNames(Path file) throws IOException {
-        Properties names = new Properties();
-        try (Reader reader = Files.newBufferedReader(present(file))) {
-            names.load(reader);
+    private static String privateSetting(Path dir, String key) throws IOException {
+        Path file = present(dir.resolve(PRIVATE_SETTINGS));
+        Properties settings = new Properties();
+        try (Reader reader = Files.newBufferedReader(file)) {
+            settings.load(reader);
         }
-        return new ProgramNames(names.getProperty("fbdAndBlocks"), names.getProperty("blocks"), names.getProperty("mixed"));
+        String value = settings.getProperty(key);
+        assertThat(value).as("key '%s' in %s", key, file).isNotBlank();
+        return value.strip();
     }
 
     // ---------------------------------------------------------------------------------------
-    // File A - DemoWWTP (§6.1 File A rows 1-8)
+    // File A (§6.1 File A rows 1-8)
     // ---------------------------------------------------------------------------------------
 
     @ParameterizedTest(name = "{0}")
@@ -206,7 +210,7 @@ class L5KSiteShapeTest {
     }
 
     // ---------------------------------------------------------------------------------------
-    // File C - DemoPlant (§6.1 File C rows 1-7)
+    // File C (§6.1 File C rows 1-7)
     // ---------------------------------------------------------------------------------------
 
     @ParameterizedTest(name = "{0}")
@@ -385,7 +389,7 @@ class L5KSiteShapeTest {
     /** What an instance of a generated AOI shows: no InOut parameter and no None local. */
     private static List<String> aoiMembers(int readWrite, int readOnly) {
         List<String> members = new ArrayList<>(List.of("EnableIn:BOOL ro", "EnableOut:BOOL ro", "Cmd:BOOL",
-            "Sts:BOOL ro", "END_OF_BATCH:BOOL", "Set_0:DINT[4]", "Set_1:Udt_1{" + String.join(", ", udtMembers(1)) + "}"));
+            "Done:BOOL ro","END_OF_BATCH:BOOL", "Set_0:DINT[4]", "Set_1:Udt_1{" + String.join(", ", udtMembers(1)) + "}"));
         for (int i = 2; i < readWrite; i++) {
             members.add("Set_" + i + ":DINT");
         }

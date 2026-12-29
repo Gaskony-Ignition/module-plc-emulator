@@ -7,6 +7,6 @@ IE_VER := 2.11;
 CONTROLLER Doctored (ProcessorType := "1756-L83E")
 	TAG
 		GoodTag : DINT (RADIX := Decimal) := 0;
-		N: XIC(Sim)OTL(Sts);
+		N: XIC(Bypass)OTL(Running);
 	END_TAG
 END_CONTROLLER

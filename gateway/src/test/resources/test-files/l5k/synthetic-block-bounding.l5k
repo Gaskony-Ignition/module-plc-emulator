@@ -16,22 +16,22 @@ CONTROLLER BlockBounding (ProcessorType := "1756-L83E",
 			                 Required := No, Visible := No, ExternalAccess := Read Only);
 			EnableOut : BOOL (Description := "Enable Output - System Defined Parameter", Usage := Output, RADIX := Decimal,
 			                  Required := No, Visible := No, ExternalAccess := Read Only);
-			DI : BOOL (Usage := Input, RADIX := Decimal, Required := Yes, Visible := Yes, ExternalAccess := Read/Write, DefaultData := 0);
-			Sts : BOOL (Usage := Output, RADIX := Decimal, Required := No, Visible := Yes, ExternalAccess := Read/Write, DefaultData := 0);
+			Request : BOOL (Usage := Input, RADIX := Decimal, Required := Yes, Visible := Yes, ExternalAccess := Read/Write, DefaultData := 0);
+			Running : BOOL (Usage := Output, RADIX := Decimal, Required := No, Visible := Yes, ExternalAccess := Read/Write, DefaultData := 0);
 		END_PARAMETERS
 
 		LOCAL_TAGS
-			Off_T : TIMER (ExternalAccess := Read/Write, DefaultData := "[0,0,0]");
+			Run_Tmr : TIMER (ExternalAccess := Read/Write, DefaultData := "[0,0,0]");
 		END_LOCAL_TAGS
 
 		ROUTINE Logic
 			RC: "rung comment that even mentions the words TAG and END_TAG and a ; semicolon";
-			N: XIO(Sim)[XIO(NC) XIC(DI) ,XIC(NC) XIO(DI) ]OTL(Sts);
-			N: XIC(Sts)MUL(On_Time,1000.0,Off_T.PRE)TON(Off_T,?,?)XIC(Off_T.DN)OTE(HighD);
+			N: XIC(Bypass)[XIC(Request) ,XIC(Latched) XIO(Fault) ]OTE(Running);
+			N: XIC(Running)MUL(Delay_s,500.0,Run_Tmr.PRE)TON(Run_Tmr,?,?)XIC(Run_Tmr.DN)OTE(Settled);
 		END_ROUTINE
 
 		ROUTINE Prescan
-			N: OTU(Sts);
+			N: OTU(Running);
 		END_ROUTINE
 	END_ADD_ON_INSTRUCTION_DEFINITION
 

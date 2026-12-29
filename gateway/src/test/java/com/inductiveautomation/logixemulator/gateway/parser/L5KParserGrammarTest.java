@@ -80,9 +80,9 @@ class L5KParserGrammarTest {
         // local TIMER expands through the built-in member table.
         JsonObject instance = findTag(globalTags, "AoiInstance");
         List<String> members = memberNames(instance);
-        assertThat(members).containsExactly("EnableIn", "EnableOut", "DI", "Sts", "Off_T");
-        JsonObject offT = findMember(instance, "Off_T");
-        assertThat(memberNames(offT)).contains("PRE", "ACC", "DN");
+        assertThat(members).containsExactly("EnableIn", "EnableOut", "Request", "Running", "Run_Tmr");
+        JsonObject runTmr = findMember(instance, "Run_Tmr");
+        assertThat(memberNames(runTmr)).contains("PRE", "ACC", "DN");
 
         // The program exists with zero tags; its ROUTINE contributed nothing.
         JsonArray programs = result.getAsJsonArray("programs");

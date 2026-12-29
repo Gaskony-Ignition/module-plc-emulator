@@ -28,7 +28,7 @@ import static com.inductiveautomation.logixemulator.gateway.parser.DataTypeUtils
  * parser matched tag declarations with whole-file regexes and a handful of boolean flags
  * ({@code inControllerScope}/{@code inTagBlock}); it had no concept of an {@code AOI
  * PARAMETERS}/{@code LOCAL_TAGS}/{@code ROUTINE} boundary, so ladder rung text
- * ({@code N: XIC(Sim)OTL(Sts);}) was lexically indistinguishable from a tag declaration
+ * ({@code N: XIC(Bypass)OTL(Running);}) was lexically indistinguishable from a tag declaration
  * ({@code Name : Type (...) := val;}) and got parsed as a bogus tag named {@code N} with
  * {@code data_type} set to the first ladder mnemonic encountered (L5K-GRAMMAR.md §0, the root
  * cause of the real-file corruption this rewrite fixes).

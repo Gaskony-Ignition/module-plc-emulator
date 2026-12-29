@@ -17,9 +17,12 @@ anonymised — no site-identifying tag names) or **MANUAL-CONFIRMED** (Rockwell
 the fetched revision; the current series is 1756-RM084). Where the two disagree, the file
 wins for parsing behaviour and the discrepancy is flagged.
 
+Every example name in this document, rung operands included, is a stand-in for the export's own; a
+FILE-CONFIRMED mark confirms the form, not the name.
+
 **Primary sources dissected**
-- Real file **A** = `DemoWWTP-sample-b.L5K` (5.44 MB, 81 215 lines, CRLF, tab-indented).
-- Real file **C** = `DemoPlant-PLC.L5K` (1.87 MB, 31 963 lines, CRLF, tab-indented).
+- Real file **A** (5.44 MB, 81 215 lines, CRLF, tab-indented).
+- Real file **C** (1.87 MB, 31 963 lines, CRLF, tab-indented).
 - 1756-RM084K-EN-P §§3–4 (block structure, tag/datatype/routine grammar). The 2005
   revision predates Add-On Instructions (v16, 2007); the AOI block grammar below is
   FILE-CONFIRMED and cross-checked against the newer 1756-RM084 TOC entry
@@ -39,7 +42,7 @@ A ladder rung and a tag declaration are **lexically identical** at the token lev
 | L5K line (MANUAL-CONFIRMED §4-2 / §3-12) | Shape |
 | --- | --- |
 | tag: `SomeTag : TIMER (RADIX := Decimal) := [0,0,0];` | `<name> : <type> ( … ) := … ;` |
-| rung: `N: XIC(Sim)OTL(Sts);` | `<name> : <text> ( … ) ;` |
+| rung: `N: XIC(Bypass)OTL(Running);` | `<name> : <text> ( … ) ;` |
 
 The rung type letter `N` sits where a tag name sits, the colon is the same colon, and the
 first ladder instruction `XIC` sits where the data type sits. **The only thing that
@@ -130,7 +133,7 @@ Rules:
    opaque and skipped** — they carry no controller/program tags the emulator emits. Treat
    any unknown `<KEYWORD> … END_<KEYWORD>` pair the same way (see §1.4 rule W).
 
-### 1.3 The AOI definition — full structure (FILE-CONFIRMED, file A first AOI, anonymised)
+### 1.3 The AOI definition — full structure (FILE-CONFIRMED structure; names and logic invented)
 
 ```
 ADD_ON_INSTRUCTION_DEFINITION <AoiName> (Description := "…", Revision := "1.0",
@@ -140,21 +143,21 @@ ADD_ON_INSTRUCTION_DEFINITION <AoiName> (Description := "…", Revision := "1.0"
                           Required := No, Visible := No, ExternalAccess := Read Only);
         EnableOut : BOOL (Description := "…", Usage := Output, RADIX := Decimal,
                           Required := No, Visible := No, ExternalAccess := Read Only);
-        DI        : BOOL (… Usage := Input,  Required := Yes, Visible := Yes, DefaultData := 0);
-        Sts       : BOOL (… Usage := Output, Visible := Yes, ExternalAccess := Read/Write, DefaultData := 0);
-        On_Time   : REAL (… Usage := Output, RADIX := Float, DefaultData := 1.00000000e+000);
+        Request   : BOOL (… Usage := Input,  Required := Yes, Visible := Yes, DefaultData := 0);
+        Running   : BOOL (… Usage := Output, Visible := Yes, ExternalAccess := Read/Write, DefaultData := 0);
+        Delay_s   : REAL (… Usage := Output, RADIX := Float, DefaultData := 1.00000000e+000);
         …
     END_PARAMETERS
 
     LOCAL_TAGS
-        Off_T : TIMER (ExternalAccess := Read/Write, DefaultData := "[0,0,0]");
-        On_T  : TIMER (ExternalAccess := Read/Write, DefaultData := "[0,0,0]");
+        Run_Tmr  : TIMER (ExternalAccess := Read/Write, DefaultData := "[0,0,0]");
+        Stop_Tmr : TIMER (ExternalAccess := Read/Write, DefaultData := "[0,0,0]");
     END_LOCAL_TAGS
 
     ROUTINE Logic
         RC: "…rung comment, may span quoted lines…";
-        N: XIO(Sim)[XIO(NC) XIC(DI) ,XIC(NC) XIO(DI) ]OTL(Sts);
-        N: XIC(Sts)MUL(On_Time,1000.0,On_T.PRE)TON(On_T,?,?)XIC(On_T.DN)OTE(HighD);
+        N: XIC(Bypass)[XIC(Request) ,XIC(Latched) XIO(Fault) ]OTE(Running);
+        N: XIC(Running)MUL(Delay_s,500.0,Run_Tmr.PRE)TON(Run_Tmr,?,?)XIC(Run_Tmr.DN)OTE(Settled);
         …
     END_ROUTINE
 END_ADD_ON_INSTRUCTION_DEFINITION
@@ -353,7 +356,7 @@ BIT <BitName> <HostMemberName> : <BitPosition> [(Attributes)]; (* single-bit mem
   non-bit member** (DINT/REAL/TIMER/nested-UDT) and keeps only `BIT` members. See §4 D3.
 - String-family UDTs: `DATATYPE <Name> (FamilyType := StringFamily) … END_DATATYPE` with
   a `SINT DATA[n]` + `DINT LEN` shape; treat as a STRING-type per `ADDRESSING.md` §3.10.
-  FILE-CONFIRMED (A: `Text_20/32/64/7`).
+  FILE-CONFIRMED (A has four such types; `Text_20/32/64/7` stands in for their names).
 
 ### 2.7 AOI PARAMETERS / LOCAL_TAGS member grammar — FILE-CONFIRMED
 
@@ -370,7 +373,7 @@ Unlike DATATYPE members, AOI parameters and local tags use the **tag-line order
   (they are always locals). Both carry `ExternalAccess`. FILE-CONFIRMED.
 - Array locals exist and MUST keep their dimension, e.g.
   `Trace_Log : DINT[30] (RADIX := Decimal, ExternalAccess := None, DefaultData := "[0,…,0]");`
-  FILE-CONFIRMED (A). v10 drops the `[30]` (§4 D4) so every AOI-local array collapses.
+  FILE-CONFIRMED (A has AOI-local arrays of this form). v10 drops the `[30]` (§4 D4) so every AOI-local array collapses.
 
 ### 2.8 Rung / routine body grammar (what must be SKIPPED) — MANUAL-CONFIRMED (§4)
 
@@ -478,7 +481,7 @@ Derived by block-aware dissection (scratchpad `analyse.py`, cross-checked agains
 independent tab-anchored `awk` count — both agree on instance totals). **Instance-level
 counts are exact/high-confidence; expanded-node totals are policy-sensitive estimates.**
 
-#### File A — `DemoWWTP-sample-b.L5K`
+#### File A
 
 | Quantity | Count | Confidence |
 | --- | ---: | --- |
@@ -498,7 +501,7 @@ counts are exact/high-confidence; expanded-node totals are policy-sensitive esti
 
 Arithmetic check: 572 alias + 251 AOI + 30 UDT + 118 predef + 253 atomic = 1 224 ✓.
 
-#### File C — `DemoPlant-PLC.L5K`
+#### File C
 
 | Quantity | Count | Confidence |
 | --- | ---: | --- |
@@ -597,10 +600,10 @@ private files are an extra run when `PLC_EMU_PRIVATE_L5K_DIR` names their folder
 
 Assert the **exact instance counts** from §3.8 and the **structural invariants** below.
 Do NOT assert the expanded-node totals (policy-sensitive) or hard-code private tag names in
-the repo — for the private run, `program-names.properties` in the private folder supplies the three
-program names (`fbdAndBlocks`, `blocks`, `mixed`).
+the repo — for the private run, `private-run.properties` in the private folder supplies the two file
+names (`fileA`, `fileC`) and the three program names (`fbdAndBlocks`, `blocks`, `mixed`).
 
-**File A (`DemoWWTP_…`):**
+**File A:**
 1. `controllerTagCount == 1224`; `aliasTagCount == 572`; `arrayTagCount == 12`.
 2. Three program folders, shown here as `{Area_1, Area_2, Area_3}` (names vary — assert
    **3 programs, each with 0 tags**).
@@ -617,7 +620,7 @@ program names (`fbdAndBlocks`, `blocks`, `mixed`).
    `Trace_Log`) is **NOT** browsable (correctly hidden by §3.3) — assert it does not
    appear as a controller tag, and equally is not leaked as a bogus `N`/mnemonic tag.
 
-**File C (`DemoPlant_…`):**
+**File C:**
 1. `controllerTagCount == 545`; `aliasTagCount == 0`; `arrayTagCount == 2`.
 2. Program tag counts: `Mixers == 17`, `Hoppers == 5`, `Gates == 7`; the other four
    programs have 0 tags. Program folders present = `{Mixers, Hoppers, Gates}` (non-empty).

@@ -229,6 +229,6 @@ Reports: `gateway/build/reports/tests/test/index.html`; JaCoCo in `gateway/build
 roughly the line counts of the two site exports the parser was written against (`L5K-GRAMMAR.md` §3.8), at
 about half their size in bytes, and every instance's members, access, dimensions and alias targets are
 checked against what the generator declares. The site exports are private and no suite here has them.
-Setting `PLC_EMU_PRIVATE_L5K_DIR` to a folder that holds them, with a `program-names.properties` naming
-their three programs that have tags, runs the counts and invariants against them too. That run is an extra,
+Setting `PLC_EMU_PRIVATE_L5K_DIR` to a folder that holds them, with a `private-run.properties` naming
+the two files (`fileA`, `fileC`) and file C's three programs that have tags (`fbdAndBlocks`, `blocks`, `mixed`), runs the counts and invariants against them too. That run is an extra,
 not counted as coverage, and nothing gates on it.
