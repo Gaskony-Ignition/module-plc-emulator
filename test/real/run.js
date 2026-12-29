@@ -3,12 +3,20 @@
 // Needs Docker, Node 18+, `npm install` and `npx playwright install chromium` (or CHROMIUM_PATH) in this folder, and the
 // module built first: `./gradlew build` in the repo root leaves build/LogixPLCEmulator-<version>.unsigned.modl.
 // Development only: REUSE_GATEWAY_URL + REUSE_GATEWAY_PASSWORD run against a gateway you already started.
+const PHASES = { rest: './suite-rest', opcua: './suite-opcua', config: './suite-config', ui: './suite-ui' };
+const only = (process.env.ONLY || '').split(',').filter(Boolean);
+// Checked before anything is loaded or started: each of these would otherwise exit 0 having tested less than it says.
+const refuse = (why) => { console.error(why); process.exit(1); };
+const unknown = only.filter((name) => !Object.hasOwn(PHASES, name));
+if (unknown.length) refuse(`ONLY names no suite: ${unknown.join(', ')} (suites: ${Object.keys(PHASES).join(', ')})`);
+if (process.env.PLC_MODL !== undefined) {
+  if (process.env.REUSE_GATEWAY_URL) refuse('REUSE_GATEWAY_URL is set with PLC_MODL: the release run installs that file on its own gateway. Unset REUSE_GATEWAY_URL.');
+  if (only.length) refuse('ONLY is set with PLC_MODL: the release run is every suite. Unset ONLY.');
+}
+
 const L = require('./lib');
 const G = require('./gateway');
 const rig = require('./rig');
-
-const PHASES = { rest: './suite-rest', opcua: './suite-opcua', config: './suite-config', ui: './suite-ui' };
-const only = (process.env.ONLY || '').split(',').filter(Boolean);
 
 async function main(g) {
   const C = { ...g };

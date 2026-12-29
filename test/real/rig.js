@@ -56,23 +56,75 @@ const docker = (...a) => sh('docker', a);
 const exec = (cmd, { root = false, input } = {}) =>
   sh('docker', ['exec', '-i', ...(root ? ['-u', '0'] : []), NAME, 'sh', '-c', cmd], { input: input || '' }).trim();
 
-// The entries of a zip (a .modl is one), read from its central directory, so no unzip tool is needed.
+// The entries of a zip (a .modl is one), so no unzip tool is needed. Java reads a zip two ways: ZipFile from the central directory
+// at the end, ZipInputStream from the local headers at the start. The signature check is only worth something if both see exactly the
+// entries returned here, so anything the two could read differently is refused.
 function zipEntries(file) {
   const b = fs.readFileSync(file);
-  let e = b.length - 22;
-  while (e >= 0 && b.readUInt32LE(e) !== 0x06054b50) e--;
-  if (e < 0) throw new Error(`${file} is not a zip (.modl) file`);
-  const n = b.readUInt16LE(e + 10);
-  let p = b.readUInt32LE(e + 16);
-  const entries = Object.create(null); // no prototype, so no entry name can hide from the signature check
+  const refuse = (why) => { throw new Error(`${file} ${why}`); };
+  // A zip64 extra field is refused, except one that only repeats the sizes its local header already states (`sizes`): Gradle writes
+  // that in the unsigned build, and both readers then see the same numbers.
+  const zip64Extra = (at, len, sizes) => {
+    for (let x = at; x + 4 <= at + len; x += 4 + b.readUInt16LE(x + 2)) {
+      if (b.readUInt16LE(x) !== 0x0001) continue;
+      const repeats = sizes && b.readUInt16LE(x + 2) === 16 && b.readBigUInt64LE(x + 4) === BigInt(sizes.usize) && b.readBigUInt64LE(x + 12) === BigInt(sizes.csize);
+      if (!repeats) refuse('carries zip64 markers');
+    }
+  };
+  const e = b.length - 22;
+  if (e < 0 || b.readUInt32LE(e) !== 0x06054b50 || b.readUInt16LE(e + 20) !== 0) refuse('does not end with a zip end record without a comment');
+  const n = b.readUInt16LE(e + 10), cdSize = b.readUInt32LE(e + 12), cdAt = b.readUInt32LE(e + 16);
+  if (n === 0xffff || cdSize === 0xffffffff || cdAt === 0xffffffff || (e >= 20 && b.readUInt32LE(e - 20) === 0x07064b50)) refuse('carries zip64 markers');
+  if (b.readUInt16LE(e + 4) !== 0 || b.readUInt16LE(e + 6) !== 0 || b.readUInt16LE(e + 8) !== n) refuse('is split across disks or its two entry counts differ');
+  if (cdAt + cdSize !== e) refuse('has a central directory that does not end at the end record');
+
+  const list = [], seen = new Set();
+  let p = cdAt;
   for (let i = 0; i < n; i++) {
-    const method = b.readUInt16LE(p + 10), csize = b.readUInt32LE(p + 20), len = b.readUInt16LE(p + 28), extra = b.readUInt16LE(p + 30), comment = b.readUInt16LE(p + 32), off = b.readUInt32LE(p + 42);
-    const name = b.toString('utf8', p + 46, p + 46 + len);
-    const dataAt = off + 30 + b.readUInt16LE(off + 26) + b.readUInt16LE(off + 28);
-    if (name in entries) throw new Error(`${file} holds more than one entry named ${name}: only one of them can be verified, so the file is refused`);
-    entries[name] = () => { const raw = b.subarray(dataAt, dataAt + csize); return method === 0 ? raw : zlib.inflateRawSync(raw); };
+    if (p + 46 > e || b.readUInt32LE(p) !== 0x02014b50) refuse('has a central directory entry without its PK signature');
+    const flags = b.readUInt16LE(p + 8), method = b.readUInt16LE(p + 10), crc = b.readUInt32LE(p + 16), csize = b.readUInt32LE(p + 20), usize = b.readUInt32LE(p + 24);
+    const len = b.readUInt16LE(p + 28), extra = b.readUInt16LE(p + 30), comment = b.readUInt16LE(p + 32), off = b.readUInt32LE(p + 42);
+    if (csize === 0xffffffff || usize === 0xffffffff || off === 0xffffffff) refuse('carries zip64 markers');
+    zip64Extra(p + 46 + len, extra);
+    const raw = b.subarray(p + 46, p + 46 + len), name = raw.toString('utf8');
+    if (name.endsWith('/')) refuse(`holds an entry whose name ends in "/": ${name}`);
+    if (seen.has(name)) refuse(`holds more than one entry named ${name}: only one of them can be verified, so the file is refused`);
+    seen.add(name);
+    list.push({ name, raw, flags, method, crc, csize, usize, off });
     p += 46 + len + extra + comment;
   }
+  if (p !== e) refuse(`has a central directory that does not end exactly after its ${n} entries`);
+
+  const entries = Object.create(null); // no prototype, so no entry name can hide from the signature check
+  let next = 0; // the local records must follow one another from the first byte to the central directory
+  for (const x of [...list].sort((a, c) => a.off - c.off)) {
+    const { name, off, method, flags, csize, usize, crc } = x;
+    if (off !== next) refuse(`holds bytes that no central directory entry names before ${name}`);
+    if (b.readUInt32LE(off) !== 0x04034b50) refuse(`has no local header for ${name}`);
+    const len = b.readUInt16LE(off + 26), extra = b.readUInt16LE(off + 28);
+    const local = b.subarray(off + 30, off + 30 + len);
+    if (!local.equals(x.raw)) refuse(`has a local header naming ${local.toString('utf8')} where the central directory names ${name}`);
+    const descriptor = (flags & 8) !== 0; // sizes and CRC follow the data: what Gradle writes
+    if (flags & 1 || !(method === 8 || (method === 0 && !descriptor && csize === usize))) refuse(`stores ${name} in a way ZipInputStream cannot read`);
+    if (b.readUInt16LE(off + 6) !== flags || b.readUInt16LE(off + 8) !== method
+      || (!descriptor && (b.readUInt32LE(off + 14) !== crc || b.readUInt32LE(off + 18) !== csize || b.readUInt32LE(off + 22) !== usize))) refuse(`has a local header for ${name} that disagrees with the central directory`);
+    zip64Extra(off + 30 + len, extra, descriptor ? null : { csize, usize });
+    const dataAt = off + 30 + len + extra;
+    next = dataAt + csize;
+    if (descriptor) {
+      if (next + 16 > cdAt || b.readUInt32LE(next) !== 0x08074b50 || b.readUInt32LE(next + 4) !== crc || b.readUInt32LE(next + 8) !== csize || b.readUInt32LE(next + 12) !== usize) refuse(`has a data descriptor for ${name} that disagrees with the central directory`);
+      next += 16;
+    }
+    entries[name] = () => {
+      const data = b.subarray(dataAt, dataAt + csize);
+      if (method === 0) return data;
+      const { buffer, engine } = zlib.inflateRawSync(data, { info: true });
+      // ZipInputStream carries on from where the compressed stream ends, not from the size the directory gives
+      if (engine.bytesWritten !== csize || buffer.length !== usize) refuse(`has compressed data for ${name} that does not fill the size the directory gives`);
+      return buffer;
+    };
+  }
+  if (next !== cdAt) refuse('holds bytes between its last entry and the central directory');
   return entries;
 }
 const crc32 = (buf) => { let c, crc = 0xffffffff; for (const x of buf) { c = (crc ^ x) & 0xff; for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1; crc = (crc >>> 8) ^ c; } return (crc ^ 0xffffffff) >>> 0; };
@@ -112,13 +164,20 @@ function checkSignature(file, z) {
     if (!m) refuse(`has an unreadable line in signatures.properties: ${line.slice(0, 60)}`);
     sigs.set(unescape(m[1]).replace(/^\/+/, ''), unescape(m[2]).trim());
   }
-  const names = Object.keys(z).filter((n) => !n.endsWith('/') && n !== 'certificates.p7b' && n !== 'signatures.properties');
+  const names = Object.keys(z).filter((n) => n !=='certificates.p7b' && n !== 'signatures.properties');
   if (sigs.size !== names.length || !names.every((n) => sigs.has(n))) refuse(`signatures.properties covers ${[...sigs.keys()].sort()}, the file holds ${names.sort()}`);
   for (const n of names) {
     if (!crypto.verify('sha256', z[n](), cert.publicKey, Buffer.from(sigs.get(n), 'base64'))) refuse(`has a signature for ${n} that does not verify against its certificate`);
   }
   const got = crypto.createHash('sha256').update(der).digest('hex');
   if (got !== SIGNER_SHA256) refuse(`is signed by the wrong certificate (${cert.subject.replace(/\n/g, ', ')}, SHA-256 ${got}), not gaskony-module (${SIGNER_SHA256})`);
+}
+// The version build.gradle.kts gives this checkout, so a signed file left in build/ from an earlier version cannot pass for it.
+function checkVersion(file, z) {
+  const want = /^version\s*=\s*"([^"]+)"/m.exec(fs.readFileSync(path.join(REPO, 'build.gradle.kts'), 'utf8'));
+  if (!want) throw new Error('build.gradle.kts has no version = "X.Y.Z" line');
+  const got = z['module.xml'] && /<version>\s*([^<\s]+)\s*<\/version>/.exec(z['module.xml']().toString('utf8'));
+  if (!got || got[1] !== want[1]) throw new Error(`PLC_MODL ${file} is version ${got ? got[1] : '(none)'} but build.gradle.kts is ${want[1]}: build and sign this commit`);
 }
 // The release file to install: it must be signed by gaskony-module. Returns what modules.json needs to accept it.
 // The major version a .modl requires ("8" or "2027"), from its module.xml.
@@ -143,6 +202,7 @@ function modlToInstall(wrong = false) {
   if (!z['certificates.p7b']) throw new Error(`PLC_MODL ${file} is not signed (no certificates.p7b). Unset PLC_MODL to test the unsigned build.`);
   if (!z['signatures.properties']) throw new Error(`PLC_MODL ${file} is not signed (no signatures.properties). Unset PLC_MODL to test the unsigned build.`);
   checkMajor(file);
+  checkVersion(file, z);
   checkSignature(file, z);
   const entry = { onStartup: 'enabled', certFingerprint: firstCertFingerprint(z['certificates.p7b']()) };
   const lic = z['module.xml'] && /<license>\s*([^<\s][^<]*?)\s*<\/license>/.exec(z['module.xml']().toString('utf8'));

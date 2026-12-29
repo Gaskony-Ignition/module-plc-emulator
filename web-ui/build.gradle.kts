@@ -17,7 +17,13 @@ extra.set("projectOutput", projectOutput)
  */
 fun isNpmAvailable(): Boolean {
     return try {
-        val process = ProcessBuilder("npm", "--version").start()
+        // on Windows npm is npm.cmd, which ProcessBuilder only finds through cmd
+        val command = if (System.getProperty("os.name").lowercase().contains("windows")) {
+            listOf("cmd", "/c", "npm", "--version")
+        } else {
+            listOf("npm", "--version")
+        }
+        val process = ProcessBuilder(command).start()
         process.waitFor() == 0
     } catch (e: Exception) {
         false
@@ -46,8 +52,9 @@ val npmInstall = tasks.register<Exec>("npmInstall") {
     )
     outputs.dirs(file("node_modules"))
 
+    // npm's presence is checked in doFirst, not here: skipping on it would hide the error
     onlyIf {
-        !file("${project.projectDir}/node_modules").exists() && isNpmAvailable()
+        !file("${project.projectDir}/node_modules").exists()
     }
 
     doFirst {

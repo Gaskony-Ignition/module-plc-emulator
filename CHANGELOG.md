@@ -8,12 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
-- The release run of the real-gateway suite installs only a file signed by `gaskony-module`: every entry's signature has
-  to verify, no entry name may appear twice and the signing certificate is pinned. A new `signature` suite
-  (`docs/TESTING.md`) checks those refusals without a gateway.
+- The release run of the real-gateway suite installs only a file signed by `gaskony-module`, of this checkout's version:
+  every entry's signature has to verify, the signing certificate is pinned, and a zip that Java could read differently
+  from the check is refused. It also refuses `REUSE_GATEWAY_URL` and `ONLY`, and any run refuses an `ONLY` that names no
+  suite. A new `signature` suite (`docs/TESTING.md`) checks those refusals without a gateway.
 
 ### Fixed
-- The build fails with a message when npm is missing, instead of producing a module with no web UI.
+- The build fails with a message when npm is missing, instead of producing a module with no web UI, and finds npm on
+  Windows.
 - The File Versions count no longer includes the file in use, so a full history reads "5 / 5 kept", not "6 / 5 kept".
 
 ## [11.2.1] - 2026-12-24
