@@ -116,6 +116,7 @@ test('a signed entry replaced by one under another name is refused', () => {
   assert.throws(() => install(entries), /signatures\.properties covers .*gson-.* the file holds .*other\.jar/);
 });
 
+// The edited module.xml also fails the signature check, so only the message shows that the version check refused it.
 test('a file of another version is refused', () => {
   const entries = genuineEntries().map(([n, d]) => [n, n === 'module.xml' ? Buffer.from(d.toString().replace(/<version>[^<]*</, '<version>0.0.1<')) : d]);
   assert.throws(() => install(entries), /is version 0\.0\.1 but build\.gradle\.kts is /);

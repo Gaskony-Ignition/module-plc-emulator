@@ -195,22 +195,26 @@ module.exports = async function ui(C) {
     await sleep(1100); // snapshots are named to the second (known issue): keep the two uploads in different seconds
     await K.upload(admin, 'UiDev', 'plant-b.l5k', B2);
     await view.getByTitle('Refresh').click(); // Refresh re-reads the versions too
-    await view.getByText(/\d+ \/ 5 kept/).waitFor();
     const listed = (await K.get(admin, '/device/UiDev/versions')).json.versions;
-    // the count is of the kept versions, not of the file in use listed above them
-    await view.getByText(`${listed.filter((v) => !v.current).length} / 5 kept`, { exact: true }).waitFor();
+    // The panel shows the previous list until the re-read lands, so wait for the new row before reading the count.
     await until(async () => (await view.locator('.dm-versions-row').count()) === listed.length, 10000, 200);
     const rows = await view.locator('.dm-versions-row').count();
+    // the count is of the kept versions, not of the file in use listed above them
+    const count = (await view.locator('.dm-versions-count').textContent()).trim();
+    const wantCount = `${listed.filter((v) => !v.current).length} / 5 kept`;
     // the list is newest first (the file in use, then snapshots), so the last row is the snapshot of the first upload (B)
     const older = view.locator('.dm-versions-row').last().getByRole('button', { name: 'Revert' });
     await older.click();
     await pg.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+    // a Cancel that reverted would hold the dialog open until the revert finished, so read the file after it has gone
+    await pg.getByRole('dialog').waitFor({ state: 'detached', timeout: 20000 });
     const afterCancel = K.md5('UiDev.plant-b.l5k');
     await older.click();
     await pg.getByRole('dialog').getByRole('button', { name: 'Revert', exact: true }).click();
     await pg.getByRole('dialog').waitFor({ state: 'detached', timeout: 20000 });
     const reverted = await until(async () => K.md5('UiDev.plant-b.l5k') === K.md5text(B), 15000);
-    return pass(rows === 3 && afterCancel === K.md5text(B2) && reverted, JSON.stringify({ rows, listedBeforeRevert: listed, afterCancel, reverted }));
+    return pass(rows === 3 && count === wantCount && afterCancel === K.md5text(B2) && reverted,
+      JSON.stringify({ rows, count, wantCount, listedBeforeRevert: listed, afterCancel, reverted }));
   });
 
   await check('Devices: Delete PLC File asks first, Cancel keeps it, Delete File removes the file and the tags and says the device stays', async () => {
