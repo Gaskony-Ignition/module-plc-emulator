@@ -206,9 +206,10 @@ module.exports = async function ui(C) {
     const older = view.locator('.dm-versions-row').last().getByRole('button', { name: 'Revert' });
     await older.click();
     await pg.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
-    // a Cancel that reverted would hold the dialog open until the revert finished, so read the file after it has gone
     await pg.getByRole('dialog').waitFor({ state: 'detached', timeout: 20000 });
-    const afterCancel = K.md5('UiDev.plant-b.l5k');
+    // a faulty Cancel could close the dialog and revert behind it, so watch the file for a while before trusting it
+    const cancelReverted = await until(async () => K.md5('UiDev.plant-b.l5k') === K.md5text(B), 4000, 200);
+    const afterCancel = cancelReverted ? 'reverted after Cancel' : K.md5('UiDev.plant-b.l5k');
     await older.click();
     await pg.getByRole('dialog').getByRole('button', { name: 'Revert', exact: true }).click();
     await pg.getByRole('dialog').waitFor({ state: 'detached', timeout: 20000 });
