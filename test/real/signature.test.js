@@ -27,15 +27,16 @@ const genuineEntries = () => Object.entries(zipEntries(genuine)).map(([name, rea
 
 // A zip built byte by byte, so a case can hold what no zip library writes. Entries are [name, data, options] and are stored unless
 // options say otherwise: deflated (bytes to use as the compressed data), descriptor (sizes and CRC after the data, as Gradle
-// writes them), usize (the uncompressed size to claim), localExtra, centralExtra, centralComment. `hidden` entries get a local
-// record the central directory does not list; `lead` and `gap` are loose bytes before the first record and before the end record.
-function zipBytes(entries, { lead = Buffer.alloc(0), gap = Buffer.alloc(0), hidden = [] } = {}) {
+// writes them), usize (the uncompressed size to claim), crc (the CRC to claim), localExtra, centralExtra, centralComment.
+// `hidden` entries get a local record the central directory does not list; `lead` and `gap` are loose bytes before the first record
+// and before the end record; `reversed` lists the directory in the opposite order to the records.
+function zipBytes(entries, { lead = Buffer.alloc(0), gap = Buffer.alloc(0), hidden = [], reversed = false } = {}) {
   const local = [lead], central = [];
   let offset = lead.length;
   const add = ([name, data, o = {}], listed) => {
     const n = Buffer.from(name), stored = o.deflated || data, method = o.deflated ? 8 : 0;
     const extra = o.localExtra || Buffer.alloc(0), cextra = o.centralExtra || Buffer.alloc(0), comment = o.centralComment || Buffer.alloc(0);
-    const crc = crc32(data), usize = o.usize ?? data.length, flags = o.descriptor ? 8 : 0;
+    const crc = o.crc ?? crc32(data), usize = o.usize ?? data.length, flags = o.descriptor ? 8 : 0;
     const l = Buffer.alloc(30), c = Buffer.alloc(46), d = Buffer.alloc(o.descriptor ? 16 : 0);
     l.writeUInt32LE(0x04034b50, 0); l.writeUInt16LE(20, 4); l.writeUInt16LE(flags, 6); l.writeUInt16LE(method, 8); l.writeUInt16LE(n.length, 26); l.writeUInt16LE(extra.length, 28);
     if (o.descriptor) { d.writeUInt32LE(0x08074b50, 0); d.writeUInt32LE(crc, 4); d.writeUInt32LE(stored.length, 8); d.writeUInt32LE(usize, 12); }
@@ -43,7 +44,7 @@ function zipBytes(entries, { lead = Buffer.alloc(0), gap = Buffer.alloc(0), hidd
     c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(flags, 8); c.writeUInt16LE(method, 10); c.writeUInt32LE(crc, 16);
     c.writeUInt32LE(stored.length, 20); c.writeUInt32LE(usize, 24); c.writeUInt16LE(n.length, 28); c.writeUInt16LE(cextra.length, 30); c.writeUInt16LE(comment.length, 32); c.writeUInt32LE(offset, 42);
     local.push(l, n, extra, stored, d);
-    if (listed) central.push(c, n, cextra, comment);
+    if (listed) central[reversed ? 'unshift' : 'push'](Buffer.concat([c, n, cextra, comment]));
     offset += 30 + n.length + extra.length + stored.length + d.length;
   };
   entries.forEach((x) => add(x, true));
@@ -200,7 +201,11 @@ const refusals = [
   ['local zip64 extra field of another length', () => two({ localExtra: zip64Field(size, size, 24) }), ZIP64],
   ['local zip64 field with another uncompressed size', () => two({ localExtra: zip64Field(size + 1, size) }), ZIP64],
   ['local zip64 field with another compressed size', () => two({ localExtra: zip64Field(size, size + 1) }), ZIP64],
-  ['local zip64 field beside a data descriptor', () => two({ ...described, localExtra: zip64Field(size, squeezed.length) }), ZIP64],
+  ['an empty local zip64 field at the end of the extra data', () => two({ localExtra: Buffer.from([1, 0, 0, 0]) }), ZIP64],
+  ['stored content that does not match its CRC', () => two({ crc: 1 }), /content for a\.txt that does not match its CRC/],
+  ['compressed content that does not match its CRC', () => two({ ...described, crc: 1 }), /content for a\.txt that does not match its CRC/],
+  ['a truncated compressed stream', () => two({ deflated: squeezed.subarray(0, -2) }), /case\.modl has compressed data for a\.txt that cannot be inflated: /],
+  ['local zip64 field beside a data descriptor',() => two({ ...described, localExtra: zip64Field(size, squeezed.length) }), ZIP64],
   ['a descriptor past the end of the file', () => patched(two(described), (b, { cd }) => b.writeUInt32LE(0x10000000, cd + 20)), DESCRIPTOR],
   ['descriptor signature', () => badDescriptor(0), DESCRIPTOR],
   ['descriptor CRC', () => badDescriptor(1), DESCRIPTOR],
@@ -222,6 +227,7 @@ const accepted = [
   ['an extra field that is not zip64', () => two({ localExtra: Buffer.from([0xfe, 0xca, 0, 0]) }), ['a.txt', 'b.txt']],
   // Gradle writes this in the unsigned build
   ['a local zip64 field that only repeats the sizes', () => two({ localExtra: zip64Field(size, size) }), ['a.txt', 'b.txt']],
+  ['a directory listed in another order than the records', () => two({}, { reversed: true }), ['a.txt', 'b.txt']],
 ];
 for (const [what, bytes, names] of accepted) {
   test(`zip read: ${what}`, () => {

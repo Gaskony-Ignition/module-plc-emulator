@@ -37,7 +37,7 @@ gateway you already started with the module installed and the OPC UA server open
 ### Release run: test a signed `.modl`
 
 ```bash
-PLC_MODL=/absolute/path/LogixPLCEmulator-<version>.modl npm test
+PLC_MODL=/absolute/path/LogixPLCEmulator-<version>.modl IGNITION_IMAGE=inductiveautomation/ignition:8.3.10 npm test
 PLC_MODL=/absolute/path/LogixPLCEmulator-<version>-ignition2027.modl IGNITION_IMAGE=inductiveautomation/ignition:2027.2.0-beta4 npm test
 ```
 
@@ -54,7 +54,8 @@ unless all of this holds, so unset `PLC_MODL` to test the unsigned build:
 - the zip reads the same from its central directory and from its local headers: it ends with the end record (no comment), the
   central directory ends exactly there after the counted entries, local records follow one another from the first byte to the
   central directory, and each local header agrees with its central entry (name, flags, method, and sizes and CRC or data
-  descriptor). No name appears twice or ends in `/`, entries are stored or deflated, compressed data fills its stated size, and
+  descriptor). No name appears twice or ends in `/`, entries are stored or deflated, compressed data inflates and fills its stated size, each entry's content
+  matches its CRC, and
   there are no zip64 markers (a local zip64 field that only repeats the header's sizes is read, as Gradle writes one in the
   unsigned build). These zip rules apply to the unsigned build too.
 
@@ -82,7 +83,7 @@ That run used the unsigned build: the harness has the same host-side behaviour o
 ### Each gateway refuses the other version's file
 
 ```bash
-npm run refusal                                                                   # 8.3.10 gets the 2027 file
+IGNITION_IMAGE=inductiveautomation/ignition:8.3.10 npm run refusal                # 8.3.10 gets the 2027 file
 IGNITION_IMAGE=inductiveautomation/ignition:2027.2.0-beta4 npm run refusal        # 2027 gets the 8.3 file
 ```
 

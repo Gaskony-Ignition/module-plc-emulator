@@ -118,11 +118,14 @@ function zipEntries(file) {
     // every entry is read now, so a file is refused whether or not the caller goes on to use that entry
     let content = b.subarray(dataAt, dataAt + csize);
     if (method === 8) {
-      const { buffer, engine } = zlib.inflateRawSync(content, { info: true });
+      let inflated;
+      try { inflated = zlib.inflateRawSync(content, { info: true }); } catch (err) { refuse(`has compressed data for ${name} that cannot be inflated: ${err.message}`); }
+      const { buffer, engine } = inflated;
       // ZipInputStream carries on from where the compressed stream ends, not from the size the directory gives
       if (engine.bytesWritten !== csize || buffer.length !== usize) refuse(`has compressed data for ${name} that does not fill the size the directory gives`);
       content = buffer;
     }
+    if (crc32(content) !== crc) refuse(`has content for ${name} that does not match its CRC`);
     entries[name] = () => content;
   }
   if (next !== cdAt) refuse('holds bytes between its last entry and the central directory');

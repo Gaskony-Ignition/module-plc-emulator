@@ -30,8 +30,9 @@ whose `module.xml` requires 2027.2.0. `clean` empties `build/`, removing the oth
 ([TESTING.md](TESTING.md)). The dependency scan is `./gradlew dependencyCheckAnalyze`.
 
 The version lives in `build.gradle.kts` (`version = "X.Y.Z"`). `./gradlew syncVersion` copies it into the
-four source files that embed it (`web-ui/package.json`, `web-ui/package-lock.json`, the footer in
-`web-ui/src/App.tsx` and the stats route in `SystemController.java`); it runs before the module is assembled.
+five source files that embed it (`web-ui/package.json`, `web-ui/package-lock.json`, the footer in
+`web-ui/src/App.tsx`, the stats route in `SystemController.java` and the Vitest mock
+`web-ui/src/test/gatewayMock.ts`); it runs before the module is assembled.
 The docs carry no version number.
 
 ## Installing an unsigned build

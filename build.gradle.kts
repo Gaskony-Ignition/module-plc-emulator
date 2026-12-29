@@ -98,7 +98,7 @@ subprojects {
 // ── Version sync ──────────────────────────────────────────────────────────────
 tasks.register("syncVersion") {
     group = "versioning"
-    description = "Syncs project.version to the source files that embed it (web UI package files, the stats route and the page footer)"
+    description = "Syncs project.version to the source files that embed it (web UI package files, the stats route, the page footer and the Vitest gateway mock)"
     // Captured at configuration time: reading Task.project inside doLast is
     // deprecated in Gradle 9 and fails in Gradle 10.
     val ver = project.version.toString()
@@ -119,6 +119,8 @@ tasks.register("syncVersion") {
             Regex("""\.put\("moduleVersion",\s*"[^"]+"\)"""), """.put("moduleVersion", "$ver")""")
         sync(file("web-ui/src/App.tsx"),
             Regex("""const MODULE_VERSION = "[^"]+""""), """const MODULE_VERSION = "$ver"""")
+        sync(file("web-ui/src/test/gatewayMock.ts"),
+            Regex("""moduleVersion: '[^']+'"""), """moduleVersion: '$ver'""")
         // Docs carry no version number (the changelog and the module itself are the record), so there is nothing to sync there.
         logger.lifecycle("syncVersion: all files set to $ver")
     }
