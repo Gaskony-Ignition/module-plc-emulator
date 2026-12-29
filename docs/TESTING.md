@@ -225,8 +225,10 @@ Reports: `gateway/build/reports/tests/test/index.html`; JaCoCo in `gateway/build
 `gateway/src/test/.../parser/L5XParser.java` reads the L5X ones and exists only for these tests.
 
 `L5KSiteShapeTest` checks whole-site instance counts and types against two L5K files that
-`SiteShapedL5K` generates: invented names, with the counts and roughly the line counts of the two site
-exports the parser was written against (`L5K-GRAMMAR.md` §3.8), at about half their size in bytes. Those
-exports are private and no suite here has them. Setting `PLC_EMU_PRIVATE_L5K_DIR` to a folder that holds
-them runs the same assertions against them too. That run is an extra, not counted as coverage, and nothing
-gates on it.
+`SiteShapedL5K` generates, with invented program, tag and member names. They have the instance counts and
+roughly the line counts of the two site exports the parser was written against (`L5K-GRAMMAR.md` §3.8), at
+about half their size in bytes, and every instance's members, access, dimensions and alias targets are
+checked against what the generator declares. The site exports are private and no suite here has them.
+Setting `PLC_EMU_PRIVATE_L5K_DIR` to a folder that holds them, with a `program-names.properties` naming
+their three programs that have tags, runs the counts and invariants against them too. That run is an extra,
+not counted as coverage, and nothing gates on it.

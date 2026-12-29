@@ -121,11 +121,11 @@ class L5KParserGrammarTest {
         // D3: every non-bit member survives (v10 kept only the BITs); D4: Data keeps [10];
         // hidden ZZZZ host dropped from the browse model.
         assertThat(names).containsExactly(
-            "Speed", "Current", "OFL_FILTER", "Nested", "Data", "Fault_A", "Fault_B");
+            "Speed", "Current", "Settle_Delay", "Nested", "Data", "Fault_A", "Fault_B");
 
         assertThat(memberByName(members, "Speed").get("data_type").getAsString()).isEqualTo("DINT");
         assertThat(memberByName(members, "Current").get("data_type").getAsString()).isEqualTo("REAL");
-        assertThat(memberByName(members, "OFL_FILTER").get("data_type").getAsString()).isEqualTo("TIMER");
+        assertThat(memberByName(members, "Settle_Delay").get("data_type").getAsString()).isEqualTo("TIMER");
         assertThat(memberByName(members, "Nested").get("data_type").getAsString()).isEqualTo("InnerUdt");
         assertThat(memberByName(members, "Data").get("dimensions").getAsString()).isEqualTo("10");
         assertThat(memberByName(members, "Fault_A").get("data_type").getAsString()).isEqualTo("BOOL");
@@ -133,10 +133,10 @@ class L5KParserGrammarTest {
         // Instance expansion carries all of it, recursively.
         JsonObject instance = findTag(result.getAsJsonArray("global_tags"), "Instance1");
         assertThat(memberNames(instance)).containsExactly(
-            "Speed", "Current", "OFL_FILTER", "Nested", "Data", "Fault_A", "Fault_B");
+            "Speed", "Current", "Settle_Delay", "Nested", "Data", "Fault_A", "Fault_B");
         assertThat(findMember(instance, "Data").get("dimensions").getAsString()).isEqualTo("10");
         assertThat(memberNames(findMember(instance, "Nested"))).containsExactly("Val");
-        assertThat(memberNames(findMember(instance, "OFL_FILTER"))).contains("PRE", "ACC");
+        assertThat(memberNames(findMember(instance, "Settle_Delay"))).contains("PRE", "ACC");
     }
 
     // ---------------------------------------------------------------------------------------
@@ -200,7 +200,7 @@ class L5KParserGrammarTest {
         assertThat(alBit.get("data_type").getAsString()).isEqualTo("BOOL");
 
         JsonObject alMod = findTag(tags, "AlMod");
-        assertThat(alMod.get("alias_for").getAsString()).isEqualTo("EXP_IO:10:I.Ch07.Data");
+        assertThat(alMod.get("alias_for").getAsString()).isEqualTo("Rack:10:I.Ch07.Data");
         assertThat(alMod.get("data_type").getAsString()).isEqualTo("REAL");
 
         JsonObject summary = result.getAsJsonObject("parseSummary");
@@ -252,8 +252,8 @@ class L5KParserGrammarTest {
         JsonObject inst = findTag(result.getAsJsonArray("global_tags"), "Inst");
 
         // Present: enable pins, visible params, RO+RW locals. Absent: the InOut reference param
-        // (not backing storage) and both None locals (incl. the DINT[30] array - the FLOW_HOURS
-        // case from real file A).
+        // (not backing storage) and both None locals (incl. the DINT[30] array - the
+        // Trace_Log case).
         assertThat(memberNames(inst)).containsExactly(
             "EnableIn", "EnableOut", "InVal", "OutVal", "RoLocal", "RwLocal");
 
@@ -311,8 +311,8 @@ class L5KParserGrammarTest {
         JsonObject result = parseFixture("synthetic-fbd-types.l5k");
 
         assertThat(result).isNotNull();
-        JsonObject drives = findByName(result.getAsJsonArray("programs"), "Drives");
-        JsonArray tags = drives.getAsJsonArray("tags");
+        JsonObject mixers = findByName(result.getAsJsonArray("programs"), "Mixers");
+        JsonArray tags = mixers.getAsJsonArray("tags");
         assertThat(tagNames(tags)).containsExactly("TONR_01", "LES_01", "OSFI_01");
 
         // FBD_TIMER has a member table - expands.

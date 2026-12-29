@@ -122,7 +122,7 @@ public class L5KParser implements PLCParser {
     }
 
     /** The exact END_* keywords that close a recognised block; anything else starting with
-     *  {@code END_} (e.g. a parameter named {@code END_OF_CYCLE}) is ordinary content. */
+     *  {@code END_} (e.g. a parameter named {@code END_OF_BATCH}) is ordinary content. */
     private static final Set<String> KNOWN_END_KEYWORDS = Set.copyOf(BLOCK_KEYWORDS.values());
 
     @Override
@@ -296,9 +296,9 @@ public class L5KParser implements PLCParser {
                 }
 
                 // An END line is recognised ONLY when the line's first token exactly equals a
-                // known END_* keyword: real AOI parameters are named things like END_OF_CYCLE
-                // (file A line 8843), and a prefix match would misread that declaration as a
-                // block terminator, desyncing the statement scanner.
+                // known END_* keyword: real AOI parameters are named things like END_OF_BATCH,
+                // and a prefix match would misread that declaration as a block terminator,
+                // desyncing the statement scanner.
                 String firstToken = firstToken(trimmed);
                 if (KNOWN_END_KEYWORDS.contains(firstToken.toUpperCase(java.util.Locale.ROOT))) {
                     popFor(firstToken.toUpperCase(java.util.Locale.ROOT), i + 1);

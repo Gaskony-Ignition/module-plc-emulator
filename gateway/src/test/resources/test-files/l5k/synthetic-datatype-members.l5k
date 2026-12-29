@@ -12,7 +12,7 @@ CONTROLLER DatatypeMembers (ProcessorType := "1756-L83E")
 	DATATYPE MyUdt (FamilyType := NoFamily)
 		DINT Speed (Radix := Decimal);
 		REAL Current (Radix := Float);
-		TIMER OFL_FILTER;
+		TIMER Settle_Delay;
 		InnerUdt Nested;
 		DINT Data[10] (Radix := Decimal);
 		SINT ZZZZZZZZZZMyUdt6 (Hidden := 1);

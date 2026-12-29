@@ -5,7 +5,7 @@
 IE_VER := 2.11;
 
 CONTROLLER AoiAccess (ProcessorType := "1756-L83E")
-	ADD_ON_INSTRUCTION_DEFINITION P_Test (Description := "PlantPAx-style access mix", Revision := "1.0")
+	ADD_ON_INSTRUCTION_DEFINITION P_Test (Description := "library-style access mix", Revision := "1.0")
 		PARAMETERS
 			EnableIn : BOOL (Description := "Enable Input - System Defined Parameter", Usage := Input, RADIX := Decimal,
 			                 Required := No, Visible := No, ExternalAccess := Read Only);
@@ -20,7 +20,7 @@ CONTROLLER AoiAccess (ProcessorType := "1756-L83E")
 			HiddenLocal : DINT (RADIX := Decimal, ExternalAccess := None, DefaultData := 0);
 			RoLocal : DINT (RADIX := Decimal, ExternalAccess := Read Only, DefaultData := 0);
 			RwLocal : DINT (RADIX := Decimal, ExternalAccess := Read/Write, DefaultData := 0);
-			FLOW_HOURS : DINT[30] (RADIX := Decimal, ExternalAccess := None,
+			Trace_Log : DINT[30] (RADIX := Decimal, ExternalAccess := None,
 			                       DefaultData := "[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]");
 		END_LOCAL_TAGS
 

@@ -1,11 +1,17 @@
 package com.inductiveautomation.logixemulator.gateway.parser;
 
 /**
- * Invented L5K exports with the shape and size of the two site exports the parser was written against
- * (L5K-GRAMMAR.md §3.8): the same instance counts per kind of tag, the same block nesting, about the same
- * number of lines, CRLF and tabs. Every name is made up here; nothing comes from a site file.
+ * Invented L5K exports standing in for the two site exports the parser was written against
+ * (L5K-GRAMMAR.md §3.8): the same instance counts per kind of tag and the same block nesting, about the same
+ * number of lines and half the bytes, CRLF and tabs. The names of programs, tags and members are made up here;
+ * the Rockwell keywords and built-in type names are the format's own.
  */
 final class SiteShapedL5K {
+
+    /** File C's three programs that have tags: 17 (13 FBD + 4 AOI), 5 (AOI) and 7 (6 FBD + 1 AOI). */
+    static final String FBD_AND_BLOCKS = "Mixers";
+    static final String BLOCKS = "Hoppers";
+    static final String MIXED = "Gates";
 
     private static final String[] ATOMICS = {"DINT", "REAL", "BOOL", "INT", "SINT", "STRING"};
     private static final String[] PREDEFINED = {"TIMER", "COUNTER", "MESSAGE", "CONTROL"};
@@ -39,17 +45,22 @@ final class SiteShapedL5K {
         }
         f.strings("Messages", 50);
         for (int i = 0; i < 572; i++) {
-            String target = i % 2 == 0 ? "Value_" + (i % 241) + "." + (i % 8) : "Rack:1:I.Data." + (i % 16);
-            f.line(2, "Link_" + i + " OF " + target + " (RADIX := Decimal);");
+            // a bit of a tag, an analog module channel, and a whole tag
+            String target = switch (i % 3) {
+                case 0 -> "Value_" + (i % 241) + "." + (i % 8) + " (RADIX := Decimal)";
+                case 1 -> "Rack:1:I.Ch" + (i % 16) + "Data (RADIX := Float)";
+                default -> "Value_" + (i % 241) + " (RADIX := Decimal)";
+            };
+            f.line(2, "Link_" + i + " OF " + target + ";");
         }
         f.line(1, "END_TAG");
-        for (String program : new String[] {"Main", "StarterOne", "StarterTwo"}) {
+        for (String program : new String[] {"Area_1", "Area_2", "Area_3"}) {
             f.program(program, () -> { });
         }
         return f.close();
     }
 
-    /** 11 UDTs, 13 AOIs, 545 controller tags (2 arrays of UDT), program tags Drives 17, LoadCells 5, Valves 7. */
+    /** 11 UDTs, 13 AOIs, 545 controller tags (2 arrays of UDT), 7 programs, three of them with 17, 5 and 7 tags. */
     static String fileC() {
         SiteShapedL5K f = new SiteShapedL5K();
         f.open("SiteC");
@@ -71,28 +82,29 @@ final class SiteShapedL5K {
         f.fbdTags("Ctl_", 21);
         f.atomics(416);
         f.line(1, "END_TAG");
-        f.program("Drives", () -> {
+        f.program(FBD_AND_BLOCKS, () -> {
             f.fbdTags("Fb_", 13);
             for (int i = 0; i < 4; i++) {
-                f.aoiTag("Drive_" + i, i);
+                f.aoiTag("Local_" + i, i);
             }
         });
-        f.program("LoadCells", () -> {
+        f.program(BLOCKS, () -> {
             for (int i = 0; i < 5; i++) {
-                f.aoiTag("Cell_" + i, i);
+                f.aoiTag("Local_" + i, i);
             }
         });
-        f.program("Valves", () -> {
+        f.program(MIXED, () -> {
             f.fbdTags("Fb_", 6);
-            f.aoiTag("Valve_0", 0);
+            f.aoiTag("Local_0", 0);
         });
-        for (String program : new String[] {"DiscreteDevices", "HMI", "Sequencers", "Vibrators"}) {
+        for (String program : new String[] {"Spare_1", "Spare_2", "Spare_3", "Spare_4"}) {
             f.program(program, () -> { });
         }
         return f.close();
     }
 
-    private static int share(int total, int aoi) {
+    /** How many of {@code total} locals AOI number {@code aoi} of file C declares. */
+    static int share(int total, int aoi) {
         return total / 13 + (aoi < total % 13 ? 1 : 0);
     }
 
@@ -101,7 +113,7 @@ final class SiteShapedL5K {
     }
 
     private void open(String controller) {
-        line(0, "(* Generated for a unit test: invented names, no site content. *)");
+        line(0, "(* Generated for a unit test. *)");
         line(0, "IE_VER := 2.11;");
         line(0, "");
         line(0, "CONTROLLER " + controller + " (ProcessorType := \"1756-L83E\",");
@@ -112,6 +124,7 @@ final class SiteShapedL5K {
         line(1, "END_MODULE");
     }
 
+    /** Every second UDT nests the one before it. */
     private void udts(int count) {
         for (int u = 0; u < count; u++) {
             line(1, "DATATYPE Udt_" + u + " (FamilyType := NoFamily)");
@@ -122,29 +135,36 @@ final class SiteShapedL5K {
             line(2, "SINT ZZZZZZZZZZUdt" + u + " (Hidden := 1);");
             line(2, "BIT Running ZZZZZZZZZZUdt" + u + " : 0;");
             line(2, "BIT Fault ZZZZZZZZZZUdt" + u + " : 1;");
+            if (u % 2 == 1) {
+                line(2, "Udt_" + (u - 1) + " Child;");
+            }
             line(1, "END_DATATYPE");
         }
     }
 
     private void aoi(int number, int readWrite, int readOnly, int none, int rungs) {
         line(1, "ADD_ON_INSTRUCTION_DEFINITION Aoi_" + number + " (Revision := \"1.0\",");
-        line(3, "Description := \"END_OF_CYCLE handling\")");
+        line(3, "Description := \"invented block\")");
         line(2, "PARAMETERS");
         line(3, "EnableIn : BOOL (Usage := Input, Visible := No, ExternalAccess := Read Only);");
         line(3, "EnableOut : BOOL (Usage := Output, Visible := No, ExternalAccess := Read Only);");
         line(3, "Cmd : BOOL (Usage := Input, ExternalAccess := Read/Write);");
         line(3, "Sts : BOOL (Usage := Output, ExternalAccess := Read Only);");
+        // a name that starts like a block terminator and is not one
+        line(3, "END_OF_BATCH : BOOL (Usage := Input, ExternalAccess := Read/Write);");
         line(3, "Ref : DINT (Usage := InOut);");
         line(2, "END_PARAMETERS");
         line(2, "LOCAL_TAGS");
-        for (int i = 0; i < readWrite; i++) {
+        line(3, "Set_0 : DINT[4] (ExternalAccess := Read/Write);");
+        line(3, "Set_1 : Udt_1 (ExternalAccess := Read/Write);");
+        for (int i = 2; i < readWrite; i++) {
             line(3, "Set_" + i + " : DINT (ExternalAccess := Read/Write, DefaultData := 0);");
         }
         for (int i = 0; i < readOnly; i++) {
             line(3, "Out_" + i + " : REAL (ExternalAccess := Read Only, DefaultData := 0.00000000e+000);");
         }
-        // one of the hidden locals is the DINT[30] that must not surface anywhere
-        line(3, "Flow_Hours : DINT[30] (ExternalAccess := None,");
+        // one of the hidden locals is a DINT[30]
+        line(3, "Trace_Log : DINT[30] (ExternalAccess := None,");
         line(6, "DefaultData := [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]);");
         for (int i = 1; i < none; i++) {
             line(3, "Hidden_" + i + " : DINT (ExternalAccess := None, DefaultData := 0);");
@@ -154,7 +174,7 @@ final class SiteShapedL5K {
         line(1, "END_ADD_ON_INSTRUCTION_DEFINITION");
     }
 
-    /** Rungs that read like tag declarations ({@code N: XIC(...);}): the text the old parser turned into tags. */
+    /** Rungs have the shape of a tag declaration ({@code N: XIC(...);}), so only the block around them tells them apart. */
     private void ladder(String routine, int rungs) {
         String[] rung = {"XIC(Cmd)OTE(Sts);", "XIO(Sts)TON(Delay,?,?);", "EQ(Ref,0)MOV(0,Ref);", "LBL(Again)COP(Ref,Ref,1);",
             "XIC(Cmd)MSG(Request);", "OTL(Sts)MUL(Ref,2,Ref);"};
@@ -220,8 +240,7 @@ final class SiteShapedL5K {
     }
 
     private String close() {
-        line(1, "TASK MainTask (Type := CONTINUOUS)");
-        line(2, "Main;");
+        line(1, "TASK Periodic (Type := CONTINUOUS)");
         line(1, "END_TASK");
         line(0, "CONFIG ASCII() END_CONFIG");
         line(0, "END_CONTROLLER");

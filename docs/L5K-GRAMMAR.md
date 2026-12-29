@@ -80,7 +80,7 @@ END_CONTROLLER
 FILE-CONFIRMED nesting map (file **A**, tab-depth in the left margin):
 
 ```
-depth0  CONTROLLER AV_… (              line 14      (attrs wrap to line 33)
+depth0  CONTROLLER <Name> (            line 14      (attrs wrap to line 33)
 depth1    DATATYPE …/END_DATATYPE      27 blocks    (lines 34–751)
 depth1    MODULE …/END_MODULE          67 blocks    (lines 752–4234)
 depth1    ADD_ON_INSTRUCTION_DEFINITION … /END_…    137 blocks (4235–61070)
@@ -260,7 +260,7 @@ stack**, not the tab count.
 
 - The keyword is a **space-delimited `OF`**; `alias_target` is a base tag with an optional
   specifier: `.bit`, `[element]`, or `.member` (manual). Real targets include module I/O
-  channels, e.g. `<Name> OF EXP_IO:10:I.Ch07.Data (RADIX := Float, DataExchangeId := {…});`
+  channels, e.g. `<Name> OF Rack:10:I.Ch07.Data (RADIX := Float, DataExchangeId := {…});`
   FILE-CONFIRMED (A: **572** alias tags in the controller block; C: **0**).
 - Manual example (verbatim): `overflow OF bits.MyBit0 (RADIX := Binary);`
 - **v10 drops all alias tags** — neither `CONTROLLER_TAG_PATTERN` nor
@@ -315,13 +315,13 @@ initialisers use `[...]`, not `{...}`.**
 | predefined `TIMER` | `:= [ctl_word, PRE, ACC]` e.g. `[0,5000,0]` | FILE A |
 | STRING scalar | `:= [<len>, 'text$00…$00']` (padded to DATA size, single quotes) | MANUAL §3-27 |
 | STRING array `[n]` | `:= [[len,'…'],[len,'…'], …]` (one bracketed string per element) | FILE A |
-| big UDT/AOI instance | deeply nested `[…]`, substructures as nested `[…]`, embedded strings as `[len,'…']` | FILE C (`P_DIn`, `P_ValveMO`) |
+| big UDT/AOI instance | deeply nested `[…]`, substructures as nested `[…]`, embedded strings as `[len,'…']` | FILE C (library AOI instances) |
 
 - **String escapes:** `$NN` = hex byte (`$00` NUL padding), `$N` = newline, `$Q` = quote,
   `$'` etc. String bodies are in **single quotes**; descriptions in **double quotes**.
   FILE-CONFIRMED.
 - **Multi-line initialisers are the norm** for UDT/AOI instances and long strings: file C's
-  `P_DIn`/`P_ValveMO` instance initialisers span ~10–20 physical lines each, wrapping at
+  library AOI instance initialisers span ~10–20 physical lines each, wrapping at
   commas inside the `[...]`. Statement ends at the `;` **after** the outermost `]`. This is
   the single most important reason the parser must be statement-oriented (R3), not
   line-oriented.
@@ -345,7 +345,7 @@ BIT <BitName> <HostMemberName> : <BitPosition> [(Attributes)]; (* single-bit mem
 - BOOLs are not stored standalone; a bit is a `BIT` member overlaying a hidden host byte.
   The host is a normal member flagged `Hidden := 1`, conventionally named
   `ZZZZZZZZZZ<Type><n>`. FILE-CONFIRMED + MANUAL example (`MyBits`).
-- Members may be predefined (`TIMER OFL_FILTER (…);`), nested UDTs, or arrays
+- Members may be predefined (`TIMER Settle_Delay (…);`), nested UDTs, or arrays
   (`DINT Data[10] (…);`). Member arrays MUST record their dimension (§3.7 of ADDRESSING).
 - Drop `ZZZZ*` hidden host members from the browse model but keep them for bit backing
   (they are not browsable; the `BIT` children are). FILE/ADDRESSING-consistent.
@@ -353,7 +353,7 @@ BIT <BitName> <HostMemberName> : <BitPosition> [(Attributes)]; (* single-bit mem
   non-bit member** (DINT/REAL/TIMER/nested-UDT) and keeps only `BIT` members. See §4 D3.
 - String-family UDTs: `DATATYPE <Name> (FamilyType := StringFamily) … END_DATATYPE` with
   a `SINT DATA[n]` + `DINT LEN` shape; treat as a STRING-type per `ADDRESSING.md` §3.10.
-  FILE-CONFIRMED (A: `TeSysDOL_20/32/64/7`).
+  FILE-CONFIRMED (A: `Text_20/32/64/7`).
 
 ### 2.7 AOI PARAMETERS / LOCAL_TAGS member grammar — FILE-CONFIRMED
 
@@ -369,7 +369,7 @@ Unlike DATATYPE members, AOI parameters and local tags use the **tag-line order
 - `PARAMETERS` members carry `Usage` (Input/Output/InOut); `LOCAL_TAGS` members do not
   (they are always locals). Both carry `ExternalAccess`. FILE-CONFIRMED.
 - Array locals exist and MUST keep their dimension, e.g.
-  `FLOW_HOURS : DINT[30] (RADIX := Decimal, ExternalAccess := None, DefaultData := "[0,…,0]");`
+  `Trace_Log : DINT[30] (RADIX := Decimal, ExternalAccess := None, DefaultData := "[0,…,0]");`
   FILE-CONFIRMED (A). v10 drops the `[30]` (§4 D4) so every AOI-local array collapses.
 
 ### 2.8 Rung / routine body grammar (what must be SKIPPED) — MANUAL-CONFIRMED (§4)
@@ -432,8 +432,8 @@ An AOI is a **type**, not a tag. It maps to the identical structure the L5X
 | C | 255 (46 %) | 79 | 220 (40 %) |
 
 `ADDRESSING.md` §3.3 states AOI locals *default* to `None` and are usually not browsable —
-true for file A (a bespoke site library) but **false for file C**, whose PlantPAx
-`P_*` AOIs expose 299 of 554 locals as Read Only / Read/Write. A blanket "hide all locals"
+true for file A (a bespoke site library) but **false for file C**, whose vendor-library
+AOIs expose 299 of 554 locals as Read Only / Read/Write. A blanket "hide all locals"
 rule would wrongly delete ~54 % of file C's AOI-local surface; a blanket "show all" would
 wrongly expose file A's 2 632 hidden scratch tags. **Honour the attribute.** This is the
 same rule the L5X path already uses, so AOI expansion stays identical across formats
@@ -507,16 +507,17 @@ Arithmetic check: 572 alias + 251 AOI + 30 UDT + 118 predef + 253 atomic = 1 224
 | Controller tag instances | **545** (0 alias) | exact |
 |  — AOI instances / UDT / predefined / FBD / atomic | 96 / 5 / 7 / 21 / 416 | exact |
 | Program tag instances | **29** total | exact |
-|  — `Drives` | 17 (13 FBD + 4 AOI) | exact |
-|  — `LoadCells` | 5 (AOI) | exact |
-|  — `Valves` | 7 (6 FBD + 1 AOI) | exact |
-|  — `DiscreteDevices`, `HMI`, `Sequencers`, `Vibrators` | 0 each (empty TAG) | exact |
+|  — `Mixers` | 17 (13 FBD + 4 AOI) | exact |
+|  — `Hoppers` | 5 (AOI) | exact |
+|  — `Gates` | 7 (6 FBD + 1 AOI) | exact |
+|  — `Spare_1`, `Spare_2`, `Spare_3`, `Spare_4` | 0 each (empty TAG) | exact |
 | Top-level array tags | **2** → **85** elements | exact |
 |  — `<Name> : <Udt>[45]` + `<Name> : <Udt>[40]` (arrays-of-UDT) | 45 + 40 | exact |
 | Expanded browsable node estimate (visible-only) | **≈ 85 000** | LOW (see note) |
 
 Arithmetic check: 96 + 5 + 7 + 21 + 416 = 545 ✓; 17 + 5 + 7 = 29 ✓; program folders
-`{Drives, LoadCells, Valves}` exactly matches the live REST result in `SUMMARY.txt`.
+`{Mixers, Hoppers, Gates}` exactly matches the live REST result in `SUMMARY.txt`. (The program names
+here are invented stand-ins for the export's own.)
 
 **Why the expanded-node estimate is LOW confidence and must NOT be a test oracle.** The
 fully-expanded leaf count is dominated by policy choices this document deliberately leaves
@@ -537,10 +538,10 @@ inflated by rung-token pseudo-tags and duplicate flattening, not real expansion.
 | **D1** | **No block stack; tag lines parsed by whole-file regex.** `parseTagsWithUDTs` tracks only `inControllerScope`/`currentProgram`/`inTagBlock` flags; never tracks AOI/ROUTINE/DATATYPE/MODULE nesting. | `:246–304` | AOI & program **rung** lines `N: XIC(…)` read as tags. | §1.4 R1/R2 |
 | **D2** | **"Controller tag outside a TAG block" path** matches `CONTROLLER_TAG_PATTERN` (`^\s+name\s*:\s*type\s*\(`) against every controller-scope line. | `:281–288`, pattern `:58–59` | Emits pseudo-tag `N` with `data_type` = first mnemonic (`XIC`/`XIO`/`COP`/`EQ`/`MESSAGE`/`OTU`/`LBL`…); thousands of bogus/duplicate entries. **The SUMMARY corruption.** In real files this path never matches a legitimate tag (all controller tags are inside the TAG block). Delete it. | §1.4 R1 |
 | **D3** | **DATATYPE member regex is `NAME : TYPE`** but L5K members are `TYPE NAME`. | pattern `:36–37`, used `:194–200` | Every non-bit UDT member (DINT/REAL/TIMER/nested-UDT) **dropped**; only `BIT` members survive → UDT instances expand with bits only. | §2.6 |
-| **D4** | **Member/parameter/local array dimensions dropped.** `DATATYPE_MEMBER_PATTERN` and the AOI member path capture only `(name,type)`; `UDTDefinition.addMember` has no dims arg. | `:36–37`, `:232–236`, `:335–365` | Every UDT-member array and **every AOI-local array (incl. `FLOW_HOURS : DINT[30]`) collapses to a scalar.** | §2.3/§2.6/§2.7 |
+| **D4** | **Member/parameter/local array dimensions dropped.** `DATATYPE_MEMBER_PATTERN` and the AOI member path capture only `(name,type)`; `UDTDefinition.addMember` has no dims arg. | `:36–37`, `:232–236`, `:335–365` | Every UDT-member array and **every AOI-local array (incl. `Trace_Log : DINT[30]`) collapses to a scalar.** | §2.3/§2.6/§2.7 |
 | **D5** | **AOI parameter semantics ignored:** no `ExternalAccess` (→ can't hide `None` locals), no `Usage` (→ InOut not excluded), and `EnableIn`/`EnableOut` **explicitly dropped**. | `:235`; no attr capture `:231–238` | Wrong AOI instance member set (missing enable pins, InOut refs leaked, no `None` filtering). | §3.2/§3.3 |
 | **D6** | **Alias (`OF`) tags unhandled.** No pattern matches `name OF target`. | patterns `:56–59` | All 572 alias tags in file A **silently dropped**. | §2.2 |
-| **D7** | **Line-oriented, not statement-oriented.** Each `for (String line …)` iteration is a candidate declaration; no accumulation to the `;` terminator. | `:251`, `:291–301` | Multi-line UDT/AOI/string initialisers (file C `P_DIn`, etc.) mis-split; continuation lines mis-read or tags miscounted. | §1.4 R3/R4, §2.5 |
+| **D7** | **Line-oriented, not statement-oriented.** Each `for (String line …)` iteration is a candidate declaration; no accumulation to the `;` terminator. | `:251`, `:291–301` | Multi-line UDT/AOI/string initialisers (file C library AOI instances, etc.) mis-split; continuation lines mis-read or tags miscounted. | §1.4 R3/R4, §2.5 |
 | **D8** | **Type token stops at first non-word char**, cannot represent colon-bearing module types; combined with D6 aliases to module I/O are lost. | pattern `:56–59` | Module-referenced tags lost/misparsed. | §2.1 |
 | **D9** | **No loud failure / no per-construct counters.** Only a total-zero guard exists; rung-token matches produce no WARN. | `:121–138` (only zero-guard); no skip counters anywhere | Silent corruption reported as `success:true` / HTTP 200 — the exact FAIL-LOUDLY breach in `SUMMARY.txt`. | §5 |
 | **D10** | **FBD/predefined type coverage gap** (consumes `RockwellBuiltInTypes`). `FBD_COMPARE`/`FBD_ONESHOT` etc. have no member table → opaque leaves. | `RockwellBuiltInTypes` (via `:165`) | FBD-authored programs lose backing-tag members (SUMMARY finding #5). | §3.7 |
@@ -596,12 +597,13 @@ private files are an extra run when `PLC_EMU_PRIVATE_L5K_DIR` names their folder
 
 Assert the **exact instance counts** from §3.8 and the **structural invariants** below.
 Do NOT assert the expanded-node totals (policy-sensitive) or hard-code private tag names in
-the repo — the gated test reads names live from the file.
+the repo — for the private run, `program-names.properties` in the private folder supplies the three
+program names (`fbdAndBlocks`, `blocks`, `mixed`).
 
 **File A (`DemoWWTP_…`):**
 1. `controllerTagCount == 1224`; `aliasTagCount == 572`; `arrayTagCount == 12`.
-2. Program folders = exactly `{MainProgram, TeSysIsland_DOL, TeSysIsland_SS1}` (names may
-   vary — assert **3 programs, each with 0 tags**).
+2. Three program folders, shown here as `{Area_1, Area_2, Area_3}` (names vary — assert
+   **3 programs, each with 0 tags**).
 3. `udtDefCount == 27`; `aoiDefCount == 137`.
 4. **Zero rung-token tags:** no tag named `N`/`RC`/any rung type; no tag or member whose
    `data_type` is a ladder/FBD mnemonic (`XIC XIO OTE OTL OTU COP EQ MESSAGE OTU LBL MOV
@@ -612,21 +614,21 @@ the repo — the gated test reads names live from the file.
 7. A top-level `DINT[2]` array tag expands to `[0]`,`[1]`; a `STRING[50]` array tag exists
    with 50 elements, each exposing `.LEN` + `.DATA[i]`.
 8. **Absence:** the AOI-local `DINT[30]` array with `ExternalAccess := None` (e.g.
-   `FLOW_HOURS`) is **NOT** browsable (correctly hidden by §3.3) — assert it does not
+   `Trace_Log`) is **NOT** browsable (correctly hidden by §3.3) — assert it does not
    appear as a controller tag, and equally is not leaked as a bogus `N`/mnemonic tag.
 
 **File C (`DemoPlant_…`):**
 1. `controllerTagCount == 545`; `aliasTagCount == 0`; `arrayTagCount == 2`.
-2. Program tag counts: `Drives == 17`, `LoadCells == 5`, `Valves == 7`; the other four
-   programs have 0 tags. Program folders present = `{Drives, LoadCells, Valves}` (non-empty).
+2. Program tag counts: `Mixers == 17`, `Hoppers == 5`, `Gates == 7`; the other four
+   programs have 0 tags. Program folders present = `{Mixers, Hoppers, Gates}` (non-empty).
 3. `udtDefCount == 11`; `aoiDefCount == 13`.
 4. Zero rung-token tags (as A.4); `structurallyClean == true`.
-5. Program `Drives` contains `FBD_TIMER` instances that expand to their member set, and
+5. Program `Mixers` contains `FBD_TIMER` instances that expand to their member set, and
    `FBD_COMPARE`/`FBD_ONESHOT` instances that are either expanded (if a member table is
    added) or counted in `unmodelledFbdTypes` (never silently dropped).
 6. The two controller arrays-of-UDT (`<Udt>[45]`, `<Udt>[40]`) expand to 45 and 40
    element structures (`Tag[i].<member>`), per `ADDRESSING.md` §3.6.
-7. AOI-local visibility honoured: at least one PlantPAx AOI instance exposes Read/Write
+7. AOI-local visibility honoured: at least one library AOI instance exposes Read/Write
    locals (file C has 220) while `None` locals are absent.
 
 ### 6.2 Synthetic in-repo fixtures (`gateway/src/test/resources/l5k/`)
@@ -681,7 +683,7 @@ Small hand-written `.L5K` files, one construct each; assert against the parsed m
   attributes, `CHILD_PROGRAMS`. All are **FILE-CONFIRMED** from both real exports.
 - **Contradiction flagged:** `ADDRESSING.md` §3.3 says AOI local tags *default to
   `ExternalAccess = None` (usually not browsable)*. True for file A (98.9 % None) but
-  **false for file C** (PlantPAx AOIs: 54 % of locals are Read Only/Read/Write). The
+  **false for file C** (vendor-library AOIs: 54 % of locals are Read Only/Read/Write). The
   resolution (§3.3) — honour the per-member `ExternalAccess` attribute, never assume — is
   the same mechanism the L5X path uses, so it does not contradict ADDRESSING's *mechanism*,
   only its *"default"* framing. No behavioural conflict for the parser.

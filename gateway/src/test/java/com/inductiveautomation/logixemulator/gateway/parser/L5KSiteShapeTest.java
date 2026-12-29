@@ -7,17 +7,21 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.IOException;
+import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,10 +29,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Instance counts and structural invariants for a whole-site export (L5K-GRAMMAR.md §6.1 / §3.8).
  *
- * <p>Both tests always run against {@link SiteShapedL5K}, an invented file of the same shape and size as the
- * site export it stands for. When {@code PLC_EMU_PRIVATE_L5K_DIR} names a folder holding the private site
- * exports, the same assertions also run against those, as an extra that nothing gates on; no private tag
- * NAME is hard-coded here.
+ * <p>Every run uses {@link SiteShapedL5K}, invented files with the same instance counts and block nesting as the
+ * site exports, about the same number of lines and half the bytes. Because their text is known, the members,
+ * access, dimensions and alias targets that come out of the parser are checked against it too.
+ *
+ * <p>When {@code PLC_EMU_PRIVATE_L5K_DIR} names a folder holding the private site exports, the counts and
+ * invariants also run against those, as an extra that nothing gates on. No name from them is written here: the
+ * folder's {@code program-names.properties} supplies the three program names file C's counts are checked by
+ * ({@code fbdAndBlocks}, {@code blocks}, {@code mixed}).
  *
  * <p>The acceptance oracle is the INSTANCE-level counts plus structural invariants; the
  * expanded-node totals are deliberately NOT asserted (policy-sensitive - §3.8's LOW-confidence
@@ -48,6 +56,12 @@ class L5KSiteShapeTest {
         "XIC", "XIO", "OTE", "OTL", "OTU", "COP", "CPS", "EQ", "EQU", "NEQ", "LBL", "MOV",
         "TON", "TOF", "RTO", "JSR", "MSG", "MUL", "DIV", "ADD", "SUB", "CLR", "NOP", "ONS");
 
+    /** File C's programs with 17, 5 and 7 tags. */
+    private record ProgramNames(String fbdAndBlocks, String blocks, String mixed) { }
+
+    /** One file to parse, read only when its own case runs, so a missing private file fails that case alone. */
+    private record Export(Callable<String> content, Callable<ProgramNames> programs) { }
+
     private L5KParser parser;
 
     @BeforeEach
@@ -55,23 +69,38 @@ class L5KSiteShapeTest {
         parser = new L5KParser();
     }
 
-    static Stream<Named<String>> siteA() throws IOException {
-        return exports(SiteShapedL5K.fileA(), FILE_A);
+    static Stream<Named<Export>> siteA() {
+        return exports(SiteShapedL5K::fileA, FILE_A);
     }
 
-    static Stream<Named<String>> siteC() throws IOException {
-        return exports(SiteShapedL5K.fileC(), FILE_C);
+    static Stream<Named<Export>> siteC() {
+        return exports(SiteShapedL5K::fileC, FILE_C);
     }
 
-    private static Stream<Named<String>> exports(String generated, String privateName) throws IOException {
-        Named<String> invented = Named.of("generated site-shaped file", generated);
+    private static Stream<Named<Export>> exports(Callable<String> generated, String privateName) {
+        Named<Export> invented = Named.of("generated site-shaped file", new Export(generated,
+            () -> new ProgramNames(SiteShapedL5K.FBD_AND_BLOCKS, SiteShapedL5K.BLOCKS, SiteShapedL5K.MIXED)));
         String setting = System.getenv("PLC_EMU_PRIVATE_L5K_DIR");
         if (setting == null || setting.isBlank()) {
             return Stream.of(invented);
         }
-        Path file = Path.of(setting.replaceFirst("^~", System.getProperty("user.home"))).resolve(privateName);
-        assertThat(file).as("private L5K file present: %s", file).exists();
-        return Stream.of(invented, Named.of("private " + privateName, Files.readString(file)));
+        Path dir = Path.of(setting.replaceFirst("^~", System.getProperty("user.home")));
+        return Stream.of(invented, Named.of("private " + privateName, new Export(
+            () -> Files.readString(present(dir.resolve(privateName))),
+            () -> privateProgramNames(dir.resolve("program-names.properties")))));
+    }
+
+    private static Path present(Path file) {
+        assertThat(file).as("private file present: %s", file).exists();
+        return file;
+    }
+
+    private static ProgramNames privateProgramNames(Path file) throws IOException {
+        Properties names = new Properties();
+        try (Reader reader = Files.newBufferedReader(present(file))) {
+            names.load(reader);
+        }
+        return new ProgramNames(names.getProperty("fbdAndBlocks"), names.getProperty("blocks"), names.getProperty("mixed"));
     }
 
     // ---------------------------------------------------------------------------------------
@@ -82,8 +111,8 @@ class L5KSiteShapeTest {
     @MethodSource("siteA")
     @DisplayName("File A: 1224 controller tags (572 aliases, 12 arrays -> 102 elements), 3 empty "
         + "programs, 27 UDTs, 137 AOIs, zero rung-token tags, structurally clean")
-    void fileAGroundTruth(String content) {
-        JsonObject result = parser.parseContent(content, "siteA.L5K");
+    void fileAGroundTruth(Export export) throws Exception {
+        JsonObject result = parser.parseContent(export.content().call(), "siteA.L5K");
         assertThat(result).as("file A parses (no hard fail)").isNotNull();
 
         JsonObject summary = result.getAsJsonObject("parseSummary");
@@ -160,14 +189,15 @@ class L5KSiteShapeTest {
             }
         }
 
-        // A.8 - absence: no AOI-local DINT[30] ExternalAccess=None array leaked to controller
-        // scope (nor as a bogus rung tag). The AOI-local None population is large and counted.
+        // A.8 - absence: no AOI-local ExternalAccess=None member on any instance, and no
+        // DINT[30] one leaked to controller scope. The None population is large and counted.
+        assertNoHiddenMembers(result);
         for (JsonElement t : globalTags) {
             JsonObject tag = t.getAsJsonObject();
             boolean dint30 = "DINT".equals(tag.get("data_type").getAsString())
                 && tag.has("dimensions") && "30".equals(tag.get("dimensions").getAsString());
             assertThat(dint30)
-                .as("AOI-local DINT[30] (e.g. FLOW_HOURS) must not surface as a controller tag")
+                .as("an AOI-local DINT[30] must not surface as a controller tag")
                 .isFalse();
         }
         assertThat(summary.get("droppedNoneAccess").getAsInt())
@@ -182,10 +212,11 @@ class L5KSiteShapeTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("siteC")
     @DisplayName("File C: 545 controller tags (0 aliases, 2 arrays-of-UDT 45+40), program tags "
-        + "Drives 17 / LoadCells 5 / Valves 7, 11 UDTs, 13 AOIs, zero rung-token tags, clean")
-    void fileCGroundTruth(String content) {
-        JsonObject result = parser.parseContent(content, "siteC.L5K");
+        + "17 / 5 / 7 in three of 7 programs, 11 UDTs, 13 AOIs, zero rung-token tags, clean")
+    void fileCGroundTruth(Export export) throws Exception {
+        JsonObject result = parser.parseContent(export.content().call(), "siteC.L5K");
         assertThat(result).as("file C parses (no hard fail)").isNotNull();
+        ProgramNames names = export.programs().call();
 
         JsonObject summary = result.getAsJsonObject("parseSummary");
 
@@ -196,9 +227,9 @@ class L5KSiteShapeTest {
 
         // C.2 - program tag counts
         JsonObject programCounts = summary.getAsJsonObject("programTagCounts");
-        assertThat(programCounts.get("Drives").getAsInt()).isEqualTo(17);
-        assertThat(programCounts.get("LoadCells").getAsInt()).isEqualTo(5);
-        assertThat(programCounts.get("Valves").getAsInt()).isEqualTo(7);
+        assertThat(programCounts.get(names.fbdAndBlocks()).getAsInt()).isEqualTo(17);
+        assertThat(programCounts.get(names.blocks()).getAsInt()).isEqualTo(5);
+        assertThat(programCounts.get(names.mixed()).getAsInt()).isEqualTo(7);
         int totalProgramTags = 0;
         for (String key : programCounts.keySet()) {
             totalProgramTags += programCounts.get(key).getAsInt();
@@ -215,14 +246,13 @@ class L5KSiteShapeTest {
         assertThat(summary.get("structurallyClean").getAsBoolean()).isTrue();
         assertThat(summary.get("skippedTagLines").getAsInt()).isZero();
 
-        // C.5 - Drives: FBD_TIMER instances expand to their member set; FBD_COMPARE/FBD_ONESHOT
-        // are either expanded or counted in unmodelledFbdTypes - never silently dropped.
-        JsonObject drives = findByName(result.getAsJsonArray("programs"), "Drives");
-        JsonArray drivesTags = drives.getAsJsonArray("tags");
+        // C.5 - the 17-tag program: FBD_TIMER instances expand to their member set; FBD_COMPARE/
+        // FBD_ONESHOT are either expanded or counted in unmodelledFbdTypes - never silently dropped.
+        JsonArray fbdTags = findByName(result.getAsJsonArray("programs"), names.fbdAndBlocks()).getAsJsonArray("tags");
         int fbdTimerCount = 0;
         int otherFbdCount = 0;
         int unexpandedOtherFbd = 0;
-        for (JsonElement t : drivesTags) {
+        for (JsonElement t : fbdTags) {
             JsonObject tag = t.getAsJsonObject();
             String type = tag.get("data_type").getAsString();
             if ("FBD_TIMER".equals(type)) {
@@ -261,10 +291,10 @@ class L5KSiteShapeTest {
                 .isTrue();
         }
 
-        // C.7 - AOI-local visibility honoured per member: PlantPAx AOI instances expose
-        // Read/Write + Read Only locals (file C: 220 + 79) while None locals are dropped
-        // (counted, 255). A blanket hide-all-locals rule would zero the member surface.
+        // C.7 - AOI visibility honoured per member: None locals are on no instance (counted, 255 in
+        // file C) and at least one instance shows more than the two enable pins.
         assertThat(summary.get("droppedNoneAccess").getAsInt()).isGreaterThan(0);
+        assertNoHiddenMembers(result);
         Set<String> aoiNames = new java.util.HashSet<>();
         for (JsonElement a : result.getAsJsonArray("aois")) {
             aoiNames.add(a.getAsJsonObject().get("name").getAsString());
@@ -284,20 +314,167 @@ class L5KSiteShapeTest {
     }
 
     // ---------------------------------------------------------------------------------------
-    // Helpers (kept local; no private tag names hard-coded)
+    // Against the generated text: what SiteShapedL5K declares is what every instance carries
     // ---------------------------------------------------------------------------------------
 
-    private static void assertNoRungArtefacts(JsonObject result) {
-        List<JsonObject> allTags = new ArrayList<>();
+    @Test
+    @DisplayName("generated file A: every UDT and AOI instance has exactly the declared members, access and dimensions")
+    void generatedFileAMembers() {
+        JsonObject result = parser.parseContent(SiteShapedL5K.fileA(), "siteA.L5K");
+
+        Map<String, List<String>> types = new LinkedHashMap<>();
+        for (int u = 0; u < 27; u++) {
+            types.put("Udt_" + u, udtMembers(u));
+        }
+        for (int a = 0; a < 137; a++) {
+            types.put("Aoi_" + a, aoiMembers(2, 2));
+        }
+        assertDeclaredMembers(result, types, 251 + 30);
+    }
+
+    @Test
+    @DisplayName("generated file C: every UDT, array-of-UDT and AOI instance has exactly the declared members")
+    void generatedFileCMembers() {
+        JsonObject result = parser.parseContent(SiteShapedL5K.fileC(), "siteC.L5K");
+
+        Map<String, List<String>> types = new LinkedHashMap<>();
+        for (int u = 0; u < 11; u++) {
+            types.put("Udt_" + u, udtMembers(u));
+        }
+        for (int a = 0; a < 13; a++) {
+            types.put("Aoi_" + a, aoiMembers(SiteShapedL5K.share(220, a), SiteShapedL5K.share(79, a)));
+        }
+        // controller: 96 AOI and 5 UDT instances; programs: 4 + 5 + 1 AOI instances
+        assertDeclaredMembers(result, types, 96 + 5 + 10);
+    }
+
+    @Test
+    @DisplayName("generated file A: every alias keeps its declared target and takes its type from it")
+    void generatedFileAAliases() {
+        JsonObject result = parser.parseContent(SiteShapedL5K.fileA(), "siteA.L5K");
+
+        List<String> expected = new ArrayList<>();
+        for (int i = 0; i < 572; i++) {
+            expected.add("Link_" + i + switch (i % 3) {
+                case 0 -> " OF Value_" + (i % 241) + "." + (i % 8) + " : BOOL";
+                case 1 -> " OF Rack:1:I.Ch" + (i % 16) + "Data : REAL";
+                default -> " OF Value_" + (i % 241) + " : DINT";
+            });
+        }
+        List<String> parsed = new ArrayList<>();
+        for (JsonElement t : result.getAsJsonArray("global_tags")) {
+            JsonObject tag = t.getAsJsonObject();
+            if (tag.has("alias_for")) {
+                parsed.add(tag.get("name").getAsString() + " OF " + tag.get("alias_for").getAsString()
+                    + " : " + tag.get("data_type").getAsString());
+            }
+        }
+        assertThat(parsed).containsExactlyElementsOf(expected);
+    }
+
+    /** The members {@code DATATYPE Udt_u} declares: the hidden bit host is not one, its two BITs are. */
+    private static List<String> udtMembers(int u) {
+        List<String> members = new ArrayList<>(List.of("Count:DINT", "Level:REAL", "Delay:TIMER{*}",
+            "History:DINT[10]", "Running:BOOL", "Fault:BOOL"));
+        if (u % 2 == 1) {
+            members.add("Child:Udt_" + (u - 1) + "{" + String.join(", ", udtMembers(u - 1)) + "}");
+        }
+        return members;
+    }
+
+    /** What an instance of a generated AOI shows: no InOut parameter and no None local. */
+    private static List<String> aoiMembers(int readWrite, int readOnly) {
+        List<String> members = new ArrayList<>(List.of("EnableIn:BOOL ro", "EnableOut:BOOL ro", "Cmd:BOOL",
+            "Sts:BOOL ro", "END_OF_BATCH:BOOL", "Set_0:DINT[4]", "Set_1:Udt_1{" + String.join(", ", udtMembers(1)) + "}"));
+        for (int i = 2; i < readWrite; i++) {
+            members.add("Set_" + i + ":DINT");
+        }
+        for (int i = 0; i < readOnly; i++) {
+            members.add("Out_" + i + ":REAL ro");
+        }
+        return members;
+    }
+
+    private static void assertDeclaredMembers(JsonObject result, Map<String, List<String>> types, int instances) {
+        int checked = 0;
+        for (JsonObject tag : tags(result)) {
+            List<String> declared = types.get(tag.get("data_type").getAsString());
+            if (declared != null) {
+                assertThat(members(tag)).as("members of %s", tag.get("name").getAsString())
+                    .containsExactlyElementsOf(declared);
+                checked++;
+            }
+        }
+        assertThat(checked).as("UDT and AOI instances checked").isEqualTo(instances);
+    }
+
+    /** One line per member: name, type, dimensions, read-only, and what is inside it. */
+    private static List<String> members(JsonObject node) {
+        List<String> lines = new ArrayList<>();
+        if (node.has("udt_members")) {
+            for (JsonElement e : node.getAsJsonArray("udt_members")) {
+                JsonObject m = e.getAsJsonObject();
+                String type = m.get("data_type").getAsString();
+                String line = m.get("name").getAsString() + ":" + type
+                    + (m.has("dimensions") ? "[" + m.get("dimensions").getAsString() + "]" : "")
+                    + (m.has("read_only") && m.get("read_only").getAsBoolean() ? " ro" : "");
+                if (m.has("udt_members")) {
+                    // built-in types have their own tests; here it is enough that they expanded
+                    line += type.startsWith("Udt_") ? "{" + String.join(", ", members(m)) + "}" : "{*}";
+                }
+                lines.add(line);
+            }
+        }
+        return lines;
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Helpers (no name from a site file)
+    // ---------------------------------------------------------------------------------------
+
+    private static List<JsonObject> tags(JsonObject result) {
+        List<JsonObject> all = new ArrayList<>();
         if (result.has("global_tags")) {
-            result.getAsJsonArray("global_tags").forEach(t -> allTags.add(t.getAsJsonObject()));
+            result.getAsJsonArray("global_tags").forEach(t -> all.add(t.getAsJsonObject()));
         }
         if (result.has("programs")) {
             for (JsonElement p : result.getAsJsonArray("programs")) {
-                p.getAsJsonObject().getAsJsonArray("tags")
-                    .forEach(t -> allTags.add(t.getAsJsonObject()));
+                p.getAsJsonObject().getAsJsonArray("tags").forEach(t -> all.add(t.getAsJsonObject()));
             }
         }
+        return all;
+    }
+
+    /** No instance, at any depth, shows a member its AOI declares with ExternalAccess None. */
+    private static void assertNoHiddenMembers(JsonObject result) {
+        Map<String, List<String>> hidden = new LinkedHashMap<>();
+        for (JsonElement a : result.getAsJsonArray("aois")) {
+            JsonObject aoi = a.getAsJsonObject();
+            for (JsonElement e : aoi.getAsJsonArray("members")) {
+                JsonObject m = e.getAsJsonObject();
+                if (m.has("hidden")) {
+                    hidden.computeIfAbsent(aoi.get("name").getAsString(), k -> new ArrayList<>())
+                        .add(m.get("name").getAsString());
+                }
+            }
+        }
+        assertThat(hidden).as("AOIs with hidden members").isNotEmpty();
+        tags(result).forEach(tag -> assertNoHiddenMembers(tag, hidden));
+    }
+
+    private static void assertNoHiddenMembers(JsonObject node, Map<String, List<String>> hidden) {
+        List<String> notAllowed = hidden.get(node.get("data_type").getAsString());
+        if (notAllowed != null) {
+            assertThat(memberNames(node)).as("members of %s", node.get("name").getAsString())
+                .doesNotContainAnyElementsOf(notAllowed);
+        }
+        if (node.has("udt_members")) {
+            node.getAsJsonArray("udt_members").forEach(m -> assertNoHiddenMembers(m.getAsJsonObject(), hidden));
+        }
+    }
+
+    private static void assertNoRungArtefacts(JsonObject result) {
+        List<JsonObject> allTags = tags(result);
         assertThat(allTags).isNotEmpty();
         for (JsonObject tag : allTags) {
             assertRungFree(tag);
