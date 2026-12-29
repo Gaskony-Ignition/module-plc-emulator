@@ -389,7 +389,7 @@ class L5KSiteShapeTest {
     /** What an instance of a generated AOI shows: no InOut parameter and no None local. */
     private static List<String> aoiMembers(int readWrite, int readOnly) {
         List<String> members = new ArrayList<>(List.of("EnableIn:BOOL ro", "EnableOut:BOOL ro", "Cmd:BOOL",
-            "Done:BOOL ro","END_OF_BATCH:BOOL", "Set_0:DINT[4]", "Set_1:Udt_1{" + String.join(", ", udtMembers(1)) + "}"));
+            "Done:BOOL ro", "END_OF_BATCH:BOOL", "Set_0:DINT[4]", "Set_1:Udt_1{" + String.join(", ", udtMembers(1)) + "}"));
         for (int i = 2; i < readWrite; i++) {
             members.add("Set_" + i + ":DINT");
         }

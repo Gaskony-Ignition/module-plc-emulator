@@ -17,8 +17,8 @@ anonymised — no site-identifying tag names) or **MANUAL-CONFIRMED** (Rockwell
 the fetched revision; the current series is 1756-RM084). Where the two disagree, the file
 wins for parsing behaviour and the discrepancy is flagged.
 
-Every example name in this document, rung operands included, is a stand-in for the export's own; a
-FILE-CONFIRMED mark confirms the form, not the name.
+Every example name in this document not quoted from the manual, rung operands included, is a stand-in
+for the export's own; a FILE-CONFIRMED mark confirms the form, not the name.
 
 **Primary sources dissected**
 - Real file **A** (5.44 MB, 81 215 lines, CRLF, tab-indented).
