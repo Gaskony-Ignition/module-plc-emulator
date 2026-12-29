@@ -79,7 +79,12 @@ val webpack = tasks.register<Exec>("webpack") {
     }.toList())
     outputs.files(fileTree(projectOutput))
 
-    onlyIf { isNpmAvailable() }
+    // never skipped quietly: a build without npm would otherwise produce a module with no web UI
+    doFirst {
+        if (!isNpmAvailable()) {
+            throw GradleException("npm is not available, so the web UI cannot be built and the module would ship without it. Install Node.js and npm.")
+        }
+    }
 }
 
 /**

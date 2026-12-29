@@ -77,7 +77,7 @@ function VersionsPanel({ deviceName, onReverted, refreshSignal }: VersionsPanelP
       <div className="dm-versions-header">
         <History size={15} />
         <span>File Versions</span>
-        <span className="dm-versions-count">{versions.length} / {maxVersions} kept</span>
+        <span className="dm-versions-count">{versions.filter((v) => !v.current).length} / {maxVersions} kept</span>
       </div>
 
       {error && <div className="dm-upload-error" role="alert">{error}</div>}

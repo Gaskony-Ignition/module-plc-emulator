@@ -5,6 +5,17 @@ All notable changes to the Logix PLC Emulator module will be documented in this 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- The release run of the real-gateway suite installs only a file signed by `gaskony-module`: every entry's signature has
+  to verify, no entry name may appear twice and the signing certificate is pinned. A new `signature` suite
+  (`docs/TESTING.md`) checks those refusals without a gateway.
+
+### Fixed
+- The build fails with a message when npm is missing, instead of producing a module with no web UI.
+- The File Versions count no longer includes the file in use, so a full history reads "5 / 5 kept", not "6 / 5 kept".
+
 ## [11.2.1] - 2026-12-24
 11.2.1 is the same module code as 11.2.0, with a second file for the Ignition 2027 beta. From this release each
 release carries both files.

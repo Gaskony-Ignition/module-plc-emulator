@@ -93,7 +93,7 @@ The page uses these, and they can be called by anything signed in to the gateway
 ## Building and testing
 
 ```bash
-./gradlew clean build          # unit tests + the 8.3 .modl in build/ (unsigned unless you add signing, see docs/SIGNING.md)
+./gradlew clean build          # unit tests + the 8.3 .modl in build/ (unsigned unless you add signing, see docs/SIGNING.md); needs Node.js and npm
 ./gradlew build -Ptarget2027   # the 2027 .modl (LogixPLCEmulator-<version>-ignition2027.modl)
 cd test/real && npm install && npx playwright install chromium && npm test
 ```

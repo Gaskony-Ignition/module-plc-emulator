@@ -34,7 +34,8 @@ describe('DeviceManagerView', () => {
     expect(await screen.findByText('Rockwell L5K (Allen-Bradley)')).toBeInTheDocument()
     expect(screen.getByText('(240.0 KB)')).toBeInTheDocument()
     expect(await screen.findByText('Line1_20261118_093000.L5K')).toBeInTheDocument()
-    expect(screen.getByText('2 / 5 kept')).toBeInTheDocument()
+    // the file in use is listed but is not one of the kept versions
+    expect(screen.getByText('1 / 5 kept')).toBeInTheDocument()
   })
 
   it('uploads the chosen file as text/plain with the filename and CSRF headers', async () => {

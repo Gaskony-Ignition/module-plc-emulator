@@ -197,6 +197,8 @@ module.exports = async function ui(C) {
     await view.getByTitle('Refresh').click(); // Refresh re-reads the versions too
     await view.getByText(/\d+ \/ 5 kept/).waitFor();
     const listed = (await K.get(admin, '/device/UiDev/versions')).json.versions;
+    // the count is of the kept versions, not of the file in use listed above them
+    await view.getByText(`${listed.filter((v) => !v.current).length} / 5 kept`, { exact: true }).waitFor();
     await until(async () => (await view.locator('.dm-versions-row').count()) === listed.length, 10000, 200);
     const rows = await view.locator('.dm-versions-row').count();
     // the list is newest first (the file in use, then snapshots), so the last row is the snapshot of the first upload (B)

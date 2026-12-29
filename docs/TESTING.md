@@ -41,8 +41,11 @@ PLC_MODL=/absolute/path/LogixPLCEmulator-<version>.modl npm test
 PLC_MODL=/absolute/path/LogixPLCEmulator-<version>-ignition2027.modl IGNITION_IMAGE=inductiveautomation/ignition:2027.2.0-beta4 npm test
 ```
 
-With `PLC_MODL` set, `rig.js` installs that file instead of `build/*.unsigned.modl`. The file **must be signed** (it holds
-`certificates.p7b`); an unsigned one is refused, so unset `PLC_MODL` to test the unsigned build. The gateway starts **without**
+With `PLC_MODL` set, `rig.js` installs that file instead of `build/*.unsigned.modl`. The file **must be signed by
+`gaskony-module`**: it holds `certificates.p7b` and `signatures.properties`, every other entry's signature verifies against the
+certificate, no entry name appears twice, and the certificate's SHA-256 is the one pinned in `rig.js` (replace it when the key is
+rotated). Anything else is refused before a container starts, so unset `PLC_MODL` to test the unsigned build.
+`signature.test.js` checks those refusals without a gateway (suite `signature`, see *Suites*). The gateway starts **without**
 `-Dignition.allowunsignedmodules=true`. A signed module on 8.3.10 never shows the commissioning page's Trust step, so the rig records the
 acceptance the way the gateway does: it puts the file in `data/var/ignition/modl/` and adds to `data/modules.json`, under the module id,
 `{"filename": …, "onStartup": "enabled", "certFingerprint": <SHA-1 of the first certificate in certificates.p7b>}`, plus
@@ -51,10 +54,9 @@ checks that no unsigned flag was passed, and checks the module answers `/data/lo
 whose `certFingerprint` is already in `modules.json` is not quarantined. `PLC_MODL` must name the file for `IGNITION_IMAGE`'s version.
 `openssl` must be on the PATH (only for a PKCS7 chain or a bare DER certificate; `certificates.p7b` in a real signed build is concatenated PEM `CERTIFICATE` blocks, which are read without it).
 
-**What is proven:** both files, signed by the build with a throwaway self-signed key, ran the whole suite through this route, the 8.3 file on
-8.3.10 and the 2027 file on 2027.2.0-beta4, with no unsigned flag and no quarantine. The certificate and licence parsing is also checked against a PEM bundle of certificates, a PEM PKCS7 chain, a DER PKCS7 chain and a bare DER certificate
-made with `openssl` (the fingerprint matched `openssl x509 -fingerprint -sha1`; the CRC32 matched its test vector), and an unsigned file is refused.
-**Not proven:** a file signed with the release key (`gaskony-module`): that is the release run itself.
+The certificate and licence parsing is checked against a PEM bundle of certificates, a PEM PKCS7 chain, a DER PKCS7 chain and a bare
+DER certificate made with `openssl` (the fingerprint matched `openssl x509 -fingerprint -sha1`; the CRC32 matched its test vector).
+A file signed with a throwaway key installs on a gateway by the same route, but `rig.js` now refuses it.
 
 Run it as an ordinary user who can use Docker (a member of the `docker` group). The harness writes nothing to the host from a
 container: there are no bind mounts, and files are read out of the container with `docker exec … cat`, not `docker cp`, so no file
@@ -85,6 +87,7 @@ module rate-limits per user and the suite signs each phase in as its own, and th
 | `suite-ui.js` | `ui` | The module's own page in Chromium |
 | `rig.js`, `gateway.js`, `kit.js`, `opc.js`, `lib.js`, `browser.js`, `run.js` | | The harness |
 | `refusal.js` | | Each gateway refuses the other version's file (see above) |
+| `signature.test.js` | `signature` | Which signed files the release run accepts; no gateway, needs `openssl` |
 | `fixtures/` | | `plant-a.l5k`, `plant-b.l5k` (two versions of one small export), `demo-plant.l5k` (a synthetic plant: UDTs, arrays, programs, 392 tags), `plant.json`, `plant.csv` |
 
 Every check does the action and then reads the result where it lands: a file on the gateway's disk,
@@ -155,9 +158,11 @@ Everything a person or a caller can do. *Test* is the file in `test/real` that h
 | Simulation: stop one tag | Module page | `test/real/suite-ui.js` Simulation: the stop button beside a simulated tag… | real, real2027 |
 | Every page and dialog at 1366x640: scrolling and layout (see below the table) | Module page | `test/real/suite-ui.js` No page scroll and no stray scroll bars at 1366x640… | real, real2027 |
 | Simulation: gateway refusal, unreachable gateway, Retry | Module page | `test/real/suite-ui.js` Simulation: when the gateway refuses or cannot be reached… (the unreachable part aborts requests in the browser) | real, real2027 |
+| Release run: install only a file signed by `gaskony-module` | Test harness | `test/real/signature.test.js` the genuine signed file is accepted; a file correctly signed with a throwaway key is refused; and the other refusals | signature |
 
-*Suite* names the real-gateway runs that cover the action (see *Suites*): `real` is the 8.3 file on Ignition 8.3.10, `real2027` the 2027 file
-on Ignition 2027.2.0-beta4. Every action is covered by both. The file named in *Test* is the phase that holds the check.
+*Suite* names the runs that cover the action (see *Suites*): `real` is the 8.3 file on Ignition 8.3.10, `real2027` the 2027 file
+on Ignition 2027.2.0-beta4, `signature` the gateway-free check of the release run's file. Every module action is covered by both
+`real` and `real2027`. The file named in *Test* holds the check.
 
 Layout and scrolling at 1366x640: the gateway's own content area never scrolls and no page scrolls sideways. Dashboard fits. Tags: the tag list is the one scroller, with the heading, picker, search, view toggle and column headings fixed above it. Devices and Simulation: the part under the heading is the one scroller (`.view-body`) and the heading sits flush above it, fully visible; Devices' file-version history grows by a row per kept upload, so it cannot always fit. At most one scroller per page and none inside another; dialogs have none.
 
@@ -167,6 +172,7 @@ Layout and scrolling at 1366x640: the gateway's own content area never scrolls a
 | ----- | ------- |
 | real | `bash -O extglob -c 'f=(build/LogixPLCEmulator-!(*.unsigned|*-ignition2027).modl); [ ${#f[@]} -eq 1 ] && [ -f "${f[0]}" ] || { echo "need exactly one signed .modl in build/" >&2; exit 1; }; cd test/real && npm ci && PLC_MODL="$OLDPWD/${f[0]}" npm test'` |
 | real2027 | `bash -O extglob -c 'f=(build/LogixPLCEmulator-!(*.unsigned)-ignition2027.modl); [ ${#f[@]} -eq 1 ] && [ -f "${f[0]}" ] || { echo "need exactly one signed -ignition2027.modl in build/" >&2; exit 1; }; cd test/real && npm ci && PLC_MODL="$OLDPWD/${f[0]}" IGNITION_IMAGE=inductiveautomation/ignition:2027.2.0-beta4 npm test'` |
+| signature | `bash -O extglob -c 'f=(build/LogixPLCEmulator-!(*.unsigned|*-ignition2027).modl); [ ${#f[@]} -eq 1 ] && [ -f "${f[0]}" ] || { echo "need exactly one signed .modl in build/" >&2; exit 1; }; PLC_MODL="$PWD/${f[0]}" node --test test/real/signature.test.js'` |
 
 `real` is the whole real-gateway run on Ignition 8.3.10 with the signed 8.3 file; `real2027` is the same run on Ignition 2027.2.0-beta4 with
 the signed 2027 file (`./gradlew build -Ptarget2027`). In each, the four phases (`rest`, `opcua`, `config`, `ui`) start one gateway between them

@@ -8,8 +8,9 @@
 //      arguments), and the next start shows a commissioning screen that asks to trust the unsigned
 //      certificate and accept the licence. commission() clicks through that.
 //
-// PLC_MODL=/absolute/path/LogixPLCEmulator-<version>.modl is the release run: it must name a SIGNED file (an unsigned one is refused;
-// everyday runs use build/*.unsigned.modl). The gateway then starts WITHOUT the unsigned flag. A signed module on 8.3.10 never shows the
+// PLC_MODL=/absolute/path/LogixPLCEmulator-<version>.modl is the release run: it must name a file SIGNED by gaskony-module (an unsigned one,
+// one with a bad or missing signature, or one signed by another certificate is refused; everyday runs use build/*.unsigned.modl).
+// The gateway then starts WITHOUT the unsigned flag. A signed module on 8.3.10 never shows the
 // commissioning page's Trust step, so the acceptance is recorded the way the gateway records it: the file goes in data/var/ignition/modl/
 // and data/modules.json gets an entry keyed by the module id with the SHA-1 of the first certificate in certificates.p7b (and the licence CRC32, if module.xml
 // names a licence). The same route serves 2027: a certFingerprint already in modules.json skips its quarantine.
@@ -31,6 +32,8 @@ const IMAGE = process.env.IGNITION_IMAGE || 'inductiveautomation/ignition:8.3.10
 const is2027 = (image) => /:2027\./.test(image);
 const HOME = '/usr/local/bin/ignition';
 const MODULE_ID = 'com.inductiveautomation.opcua.drivers.logixemulator';
+// SHA-256 of the gaskony-module signing certificate (public). Replace it when the key is rotated.
+const SIGNER_SHA256 = 'eec9b032c61a18398290e80516912231685dafceead8d880f4770a7136fd662b';
 // one container per run, so a second run (or a gateway someone left up) is never removed by this one
 const NAME = process.env.GATEWAY_CONTAINER || `logix-e2e-${require('node:crypto').randomBytes(4).toString('hex')}`;
 const net = require('node:net');
@@ -61,11 +64,12 @@ function zipEntries(file) {
   if (e < 0) throw new Error(`${file} is not a zip (.modl) file`);
   const n = b.readUInt16LE(e + 10);
   let p = b.readUInt32LE(e + 16);
-  const entries = {};
+  const entries = Object.create(null); // no prototype, so no entry name can hide from the signature check
   for (let i = 0; i < n; i++) {
     const method = b.readUInt16LE(p + 10), csize = b.readUInt32LE(p + 20), len = b.readUInt16LE(p + 28), extra = b.readUInt16LE(p + 30), comment = b.readUInt16LE(p + 32), off = b.readUInt32LE(p + 42);
     const name = b.toString('utf8', p + 46, p + 46 + len);
     const dataAt = off + 30 + b.readUInt16LE(off + 26) + b.readUInt16LE(off + 28);
+    if (name in entries) throw new Error(`${file} holds more than one entry named ${name}: only one of them can be verified, so the file is refused`);
     entries[name] = () => { const raw = b.subarray(dataAt, dataAt + csize); return method === 0 ? raw : zlib.inflateRawSync(raw); };
     p += 46 + len + extra + comment;
   }
@@ -78,9 +82,9 @@ const firstPemCert = (text) => {
   const m = /-----BEGIN CERTIFICATE-----([\s\S]*?)-----END CERTIFICATE-----/.exec(text);
   return m ? Buffer.from(m[1].replace(/\s+/g, ''), 'base64') : null;
 };
-// SHA-1 (hex) of the DER of the FIRST certificate in certificates.p7b. Despite the name the file may be (in this order):
+// The DER of the FIRST certificate in certificates.p7b. Despite the name the file may be (in this order):
 // 1 text holding PEM CERTIFICATE blocks (what a signed build of this module has); 2 a PEM PKCS7 chain; 3 a DER PKCS7 chain; 4 one bare DER X.509.
-function firstCertFingerprint(p7b) {
+function firstCert(p7b) {
   const text = p7b.toString('latin1');
   let der = null;
   if (/-----BEGIN CERTIFICATE-----/.test(text)) der = firstPemCert(text);
@@ -90,9 +94,33 @@ function firstCertFingerprint(p7b) {
     if (!der) { try { openssl(['x509', '-inform', 'DER', '-noout'], p7b); der = p7b; } catch (_) { der = null; } }
   }
   if (!der) throw new Error('certificates.p7b holds no certificate this harness can read (PEM certificates, a PKCS7 chain in PEM or DER, or a bare DER X.509)');
-  return crypto.createHash('sha1').update(der).digest('hex');
+  return der;
 }
-// The release file to install: it must be signed. Returns what modules.json needs to accept it.
+// SHA-1 (hex) of that certificate, the form data/modules.json records.
+const firstCertFingerprint = (p7b) => crypto.createHash('sha1').update(firstCert(p7b)).digest('hex');
+// Stops unless every entry of a signed file has a signature in signatures.properties (SHA256withRSA) that verifies against its
+// certificate, and that certificate is gaskony-module's.
+function checkSignature(file, z) {
+  const refuse = (why) => { throw new Error(`PLC_MODL ${file} ${why}`); };
+  const der = firstCert(z['certificates.p7b']());
+  const cert = new crypto.X509Certificate(der);
+  const unescape = (t) => t.replace(/\\(.)/g, '$1');
+  const sigs = new Map();
+  for (const line of z['signatures.properties']().toString('latin1').split(/\r?\n/)) {
+    if (!line.trim() || /^\s*[#!]/.test(line)) continue;
+    const m = /^((?:\\.|[^=:\\])+)[=:](.*)$/.exec(line);
+    if (!m) refuse(`has an unreadable line in signatures.properties: ${line.slice(0, 60)}`);
+    sigs.set(unescape(m[1]).replace(/^\/+/, ''), unescape(m[2]).trim());
+  }
+  const names = Object.keys(z).filter((n) => !n.endsWith('/') && n !== 'certificates.p7b' && n !== 'signatures.properties');
+  if (sigs.size !== names.length || !names.every((n) => sigs.has(n))) refuse(`signatures.properties covers ${[...sigs.keys()].sort()}, the file holds ${names.sort()}`);
+  for (const n of names) {
+    if (!crypto.verify('sha256', z[n](), cert.publicKey, Buffer.from(sigs.get(n), 'base64'))) refuse(`has a signature for ${n} that does not verify against its certificate`);
+  }
+  const got = crypto.createHash('sha256').update(der).digest('hex');
+  if (got !== SIGNER_SHA256) refuse(`is signed by the wrong certificate (${cert.subject.replace(/\n/g, ', ')}, SHA-256 ${got}), not gaskony-module (${SIGNER_SHA256})`);
+}
+// The release file to install: it must be signed by gaskony-module. Returns what modules.json needs to accept it.
 // The major version a .modl requires ("8" or "2027"), from its module.xml.
 function requiredMajor(file) {
   const z = zipEntries(file);
@@ -113,7 +141,9 @@ function modlToInstall(wrong = false) {
   if (!path.isAbsolute(file) || !fs.existsSync(file)) throw new Error(`PLC_MODL must be the absolute path of an existing .modl file, got ${file}`);
   const z = zipEntries(file);
   if (!z['certificates.p7b']) throw new Error(`PLC_MODL ${file} is not signed (no certificates.p7b). Unset PLC_MODL to test the unsigned build.`);
+  if (!z['signatures.properties']) throw new Error(`PLC_MODL ${file} is not signed (no signatures.properties). Unset PLC_MODL to test the unsigned build.`);
   checkMajor(file);
+  checkSignature(file, z);
   const entry = { onStartup: 'enabled', certFingerprint: firstCertFingerprint(z['certificates.p7b']()) };
   const lic = z['module.xml'] && /<license>\s*([^<\s][^<]*?)\s*<\/license>/.exec(z['module.xml']().toString('utf8'));
   if (lic) { if (!z[lic[1]]) throw new Error(`module.xml names the licence ${lic[1]} but the file has no such entry`); entry.licenseAgreementHash = crc32(z[lic[1]]()); }
