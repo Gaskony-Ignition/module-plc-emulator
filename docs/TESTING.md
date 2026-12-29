@@ -48,7 +48,9 @@ unless all of this holds, so unset `PLC_MODL` to test the unsigned build:
 - `signatures.properties` names every other entry and no more, and each signature (SHA256withRSA) verifies against the first
   certificate in `certificates.p7b`, whose SHA-256 is the one pinned in `rig.js` (replace it when the key is rotated).
   `certificates.p7b` and `signatures.properties` are not themselves signed;
-- `module.xml` requires the image's Ignition major version and carries the version in `build.gradle.kts`;
+- `module.xml` requires the image's Ignition major version and carries the version in `build.gradle.kts`. Only the version is
+  compared: the build writes nothing into the module that names the commit, so a signed file left over from an earlier commit at
+  the same version passes. Build and sign the commit being tested;
 - the zip reads the same from its central directory and from its local headers: it ends with the end record (no comment), the
   central directory ends exactly there after the counted entries, local records follow one another from the first byte to the
   central directory, and each local header agrees with its central entry (name, flags, method, and sizes and CRC or data
@@ -184,9 +186,9 @@ Layout and scrolling at 1366x640: the gateway's own content area never scrolls a
 
 | Suite | Command |
 | ----- | ------- |
-| real | `bash -O extglob -c 'f=(build/LogixPLCEmulator-!(*.unsigned|*-ignition2027).modl); [ ${#f[@]} -eq 1 ] && [ -f "${f[0]}" ] || { echo "need exactly one signed .modl in build/" >&2; exit 1; }; cd test/real && npm ci && PLC_MODL="$OLDPWD/${f[0]}" npm test'` |
+| real | `bash -O extglob -c 'f=(build/LogixPLCEmulator-!(*.unsigned|*-ignition2027).modl); [ ${#f[@]} -eq 1 ] && [ -f "${f[0]}" ] || { echo "need exactly one signed .modl in build/" >&2; exit 1; }; cd test/real && npm ci && PLC_MODL="$OLDPWD/${f[0]}" IGNITION_IMAGE=inductiveautomation/ignition:8.3.10 npm test'` |
 | real2027 | `bash -O extglob -c 'f=(build/LogixPLCEmulator-!(*.unsigned)-ignition2027.modl); [ ${#f[@]} -eq 1 ] && [ -f "${f[0]}" ] || { echo "need exactly one signed -ignition2027.modl in build/" >&2; exit 1; }; cd test/real && npm ci && PLC_MODL="$OLDPWD/${f[0]}" IGNITION_IMAGE=inductiveautomation/ignition:2027.2.0-beta4 npm test'` |
-| signature | `bash -O extglob -c 'f=(build/LogixPLCEmulator-!(*.unsigned|*-ignition2027).modl); g=(build/LogixPLCEmulator-!(*.unsigned)-ignition2027.modl); [ ${#f[@]} -eq 1 ] && [ -f "${f[0]}" ] && [ ${#g[@]} -eq 1 ] && [ -f "${g[0]}" ] || { echo "need exactly one signed .modl and one signed -ignition2027.modl in build/" >&2; exit 1; }; PLC_MODL="$PWD/${f[0]}" PLC_MODL_2027="$PWD/${g[0]}" node --test test/real/signature.test.js test/real/run.test.js'` |
+| signature | `bash -O extglob -c 'f=(build/LogixPLCEmulator-!(*.unsigned|*-ignition2027).modl); g=(build/LogixPLCEmulator-!(*.unsigned)-ignition2027.modl); [ ${#f[@]} -eq 1 ] && [ -f "${f[0]}" ] && [ ${#g[@]} -eq 1 ] && [ -f "${g[0]}" ] || { echo "need exactly one signed .modl and one signed -ignition2027.modl in build/" >&2; exit 1; }; PLC_MODL="$PWD/${f[0]}" PLC_MODL_2027="$PWD/${g[0]}" IGNITION_IMAGE=inductiveautomation/ignition:8.3.10 node --test test/real/signature.test.js test/real/run.test.js'` |
 
 `real` is the whole real-gateway run on Ignition 8.3.10 with the signed 8.3 file; `real2027` is the same run on Ignition 2027.2.0-beta4 with
 the signed 2027 file (`./gradlew build -Ptarget2027`). In each, the four phases (`rest`, `opcua`, `config`, `ui`) start one gateway between them

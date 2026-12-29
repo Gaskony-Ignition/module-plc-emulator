@@ -115,14 +115,15 @@ function zipEntries(file) {
       if (next + 16 > cdAt || b.readUInt32LE(next) !== 0x08074b50 || b.readUInt32LE(next + 4) !== crc || b.readUInt32LE(next + 8) !== csize || b.readUInt32LE(next + 12) !== usize) refuse(`has a data descriptor for ${name} that disagrees with the central directory`);
       next += 16;
     }
-    entries[name] = () => {
-      const data = b.subarray(dataAt, dataAt + csize);
-      if (method === 0) return data;
-      const { buffer, engine } = zlib.inflateRawSync(data, { info: true });
+    // every entry is read now, so a file is refused whether or not the caller goes on to use that entry
+    let content = b.subarray(dataAt, dataAt + csize);
+    if (method === 8) {
+      const { buffer, engine } = zlib.inflateRawSync(content, { info: true });
       // ZipInputStream carries on from where the compressed stream ends, not from the size the directory gives
       if (engine.bytesWritten !== csize || buffer.length !== usize) refuse(`has compressed data for ${name} that does not fill the size the directory gives`);
-      return buffer;
-    };
+      content = buffer;
+    }
+    entries[name] = () => content;
   }
   if (next !== cdAt) refuse('holds bytes between its last entry and the central directory');
   return entries;
@@ -164,7 +165,7 @@ function checkSignature(file, z) {
     if (!m) refuse(`has an unreadable line in signatures.properties: ${line.slice(0, 60)}`);
     sigs.set(unescape(m[1]).replace(/^\/+/, ''), unescape(m[2]).trim());
   }
-  const names = Object.keys(z).filter((n) => n !=='certificates.p7b' && n !== 'signatures.properties');
+  const names = Object.keys(z).filter((n) => n !== 'certificates.p7b' && n !== 'signatures.properties');
   if (sigs.size !== names.length || !names.every((n) => sigs.has(n))) refuse(`signatures.properties covers ${[...sigs.keys()].sort()}, the file holds ${names.sort()}`);
   for (const n of names) {
     if (!crypto.verify('sha256', z[n](), cert.publicKey, Buffer.from(sigs.get(n), 'base64'))) refuse(`has a signature for ${n} that does not verify against its certificate`);
