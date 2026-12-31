@@ -5,6 +5,12 @@ All notable changes to the Logix PLC Emulator module will be documented in this 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+- The web UI's development tooling uses `minimatch` 11.0.31 (GHSA-p9q2-3w37-w9wr). Build-time only: the built web
+  page files are unchanged.
+
 ## [11.2.2] - 2026-12-29
 
 ### Changed
