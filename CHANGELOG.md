@@ -8,8 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Security
-- The web UI's development tooling uses `minimatch` 11.0.31 (GHSA-p9q2-3w37-w9wr). Build-time only: the built web
-  page files are unchanged.
+- The web UI's development tooling uses `minimatch` 11.0.31 (GHSA-p9q2-3w37-w9wr), `rimraf` 6.1.7 and `glob` 15.0.20
+  (GHSA-c2rc-mfgr-7g6v, GHSA-hp5p-9wvv-f553, GHSA-ph72-6qx5-m2gq, GHSA-w4g8-mp59-hhc3). Build-time only: the built
+  web page files are unchanged.
 
 ## [11.2.2] - 2026-12-29
 
